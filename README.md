@@ -66,6 +66,14 @@ Diagram sources (PlantUML) are in [`diagrams/`](diagrams/).
 - [ADR 0003: Flutter mobile client](docs/adr/0003-use-flutter-for-mobile.md)
 - [ADR 0004: ET0 versus observed actual ET](docs/adr/0004-compare-et0-with-observed-et.md)
 
+## Application database
+
+The [PostgreSQL schema design](docs/16-database-schema.md) defines users, fields,
+crops, soil, plantings, weather, recommendations and irrigation logs.
+See the [ER diagram](diagrams/database.svg) and
+[initial SQL migration](db/migrations/001_initial_schema.sql).
+Backend integration remains pending.
+
 ## Structure
 
 ```

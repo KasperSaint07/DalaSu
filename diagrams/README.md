@@ -4,6 +4,8 @@ This folder contains the PlantUML sources and current PNG/SVG exports for the pr
 
 ## Files
 
+- `database.puml` / `database.svg` — PostgreSQL application ER diagram; see [schema design](../docs/16-database-schema.md). This diagram uses the confirmed database choice; the older architecture diagrams below remain conceptual.
+
 - `context.puml` / `context.png` / `context.svg` — system boundary, users and external data/services.
 - `use-case.puml` / `use-case.png` / `use-case.svg` — compact user-goal overview; related FRs are grouped to avoid visual overload.
 - `component.puml` / `component.png` / `component.svg` — compact technology-neutral architecture and its main dependencies.
