@@ -114,11 +114,17 @@ email verification and shared advisor access are future integration work.
 
 Validate IANA time zones, provider payloads, non-finite numeric inputs, planting
 interval overlaps, irrigation dates within the season, and recommendation dates
-within the requested seven local calendar days and planting interval. Group
+within the requested seven local calendar days and planting interval at calculation
+time. Later season closure may leave retained forecasts beyond the actual end
+date; these remain historical records, not valid irrigation advice (see the
+[API contract](17-api-contract.md#seven-day-recommendations)). Only actual irrigation
+events beyond the proposed end date block closure. Group
 `timestamptz` irrigation events by the field's time zone, not the server's zone.
 Do not change ownership/location/area/timezone on historical fields without a
-versioning policy. Corrected irrigation events must trigger recalculation while
-preserving prior recommendation snapshots. API retry/idempotency behavior also
+versioning policy. Changes to irrigation balance inputs mark prior recommendations
+stale while preserving their snapshots. For open seasons, the next calculation
+uses the corrected journal for today's seven-day window; closed-season and past
+results remain historical without recalculation in API v1. API retry/idempotency behavior also
 needs implementation; identity IDs alone do not deduplicate irrigation submissions.
 
 Indexes support owner field lists, planting history/open season, date-ordered
