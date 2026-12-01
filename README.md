@@ -74,6 +74,10 @@ See the [ER diagram](diagrams/database.svg) and
 [initial SQL migration](db/migrations/001_initial_schema.sql).
 Backend integration remains pending.
 
+The [API contract v1](docs/17-api-contract.md) defines the planned endpoints,
+request/response examples, authentication, validation, and retry behavior for
+the FastAPI backend and Flutter client. HTTP implementation remains pending.
+
 ## Structure
 
 ```
