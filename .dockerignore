@@ -1,0 +1,7 @@
+*
+!requirements-backend.txt
+!pyproject.toml
+!README.md
+!src/
+!src/backend/
+!src/backend/**
