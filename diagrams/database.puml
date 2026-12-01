@@ -1,0 +1,99 @@
+@startuml
+!theme plain
+left to right direction
+skinparam linetype ortho
+entity users {
+  * id : bigint <<PK>>
+  --
+  email : text <<UQ>>
+  password_hash : text
+  display_name : text
+  language_code : ru | kk
+}
+entity fields {
+  * id : bigint <<PK>>
+  --
+  user_id : bigint <<FK>>
+  name : text
+  area_ha : numeric
+  latitude / longitude : numeric
+  elevation_m : numeric?
+  timezone : text
+  archived_at : timestamptz?
+}
+entity crops {
+  * id : bigint <<PK>>
+  --
+  code : text <<UQ>>
+  name_ru / name_kk : text
+  kc_initial / kc_mid / kc_end : numeric
+  initial / development / mid / late_days : integer
+  root_depth_m : numeric
+  depletion_fraction : numeric
+  source / version : text
+}
+entity soil {
+  * id : bigint <<PK>>
+  --
+  field_id : bigint <<FK>>
+  texture : text
+  field_capacity / wilting_point : numeric
+  depth_m : numeric
+  source : text
+  sampled_on : date?
+}
+entity plantings {
+  * id : bigint <<PK>>
+  --
+  field_id / crop_id / soil_id : bigint <<FK>>
+  planted_on : date
+  ended_on : date?
+  initial_depletion_mm : numeric
+  irrigation_efficiency : numeric
+}
+entity weather_daily {
+  * id : bigint <<PK>>
+  --
+  field_id : bigint <<FK>>
+  weather_date : date
+  kind : observed | forecast
+  source : text
+  issued_at / fetched_at : timestamptz
+  tmin_c / tmax_c / humidity_pct : numeric
+  wind_2m_ms / solar_radiation_mj_m2 : numeric
+  precipitation_mm : numeric
+  et0_mm : numeric?
+}
+entity recommendations {
+  * id : bigint <<PK>>
+  --
+  planting_id / field_id / weather_id : bigint <<FK>>
+  target_date : date
+  generated_at : timestamptz
+  model_version / method : text
+  fallback_reason : text?
+  irrigation_mm / depletion_mm : numeric
+  effective_precipitation_mm / etc_mm : numeric
+  explanation : text
+  input_snapshot : jsonb
+}
+entity irrigation_logs {
+  * id : bigint <<PK>>
+  --
+  planting_id : bigint <<FK>>
+  recommendation_id : bigint? <<FK>>
+  occurred_at : timestamptz
+  applied_mm / efficiency : numeric
+  notes : text?
+}
+users ||--o{ fields
+fields ||--o{ soil
+fields ||--o{ plantings
+crops ||--o{ plantings
+soil ||--o{ plantings
+fields ||--o{ weather_daily
+plantings ||--o{ recommendations
+weather_daily ||--o{ recommendations
+plantings ||--o{ irrigation_logs
+recommendations |o--o{ irrigation_logs
+@enduml
