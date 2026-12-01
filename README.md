@@ -30,7 +30,7 @@ The method is being validated against eddy-covariance measurements (AmeriFlux US
 
 Python, FastAPI, PostgreSQL, Flutter, scikit-learn, XGBoost, Google Earth Engine, Open-Meteo, SoilGrids. PostGIS is an optional extension for future field geometry and spatial queries.
 
-FastAPI, PostgreSQL, and Flutter were confirmed on 2026-10-22; application implementation is pending. See the [technology comparison](docs/05-technology-comparison.md) for alternatives and tradeoffs.
+FastAPI, PostgreSQL, and Flutter were confirmed on 2026-10-22. The backend foundation is implemented; business endpoints and Flutter implementation remain pending. See the [technology comparison](docs/05-technology-comparison.md) for alternatives and tradeoffs.
 
 ## Links
 
@@ -72,11 +72,61 @@ The [PostgreSQL schema design](docs/16-database-schema.md) defines users, fields
 crops, soil, plantings, weather, recommendations and irrigation logs.
 See the [ER diagram](diagrams/database.svg) and
 [initial SQL migration](db/migrations/001_initial_schema.sql).
-Backend integration remains pending.
+Docker Compose initializes this schema on a new PostgreSQL volume; the backend
+connects through a managed connection pool.
 
 The [API contract v1](docs/17-api-contract.md) defines the planned endpoints,
 request/response examples, authentication, validation, and retry behavior for
-the FastAPI backend and Flutter client. HTTP implementation remains pending.
+the FastAPI backend and Flutter client. Business endpoint implementation remains pending.
+
+## Backend development
+
+Run the local API and PostgreSQL (Docker required):
+
+```bash
+docker compose up -d --build
+curl http://localhost:8000/health/live
+curl http://localhost:8000/health/ready
+```
+
+Swagger UI: <http://localhost:8000/docs>; OpenAPI: <http://localhost:8000/openapi.json>.
+`/health/live` checks the process; `/health/ready` checks database access and the
+presence of the `users` table (503 if unavailable). These operational endpoints
+are public and outside `/api/v1`. They do not validate the complete schema.
+Business routes from the v1 contract are not yet implemented.
+
+Compose binds ports 8000 and 5432 to localhost. If occupied, set `DALASU_API_PORT`
+and `DALASU_DB_PORT` in `.env` (copy `.env.example` first), and use those ports in
+URLs. For host Python, also update the port in `DALASU_DATABASE_URL`.
+Its fixed credentials are for
+local development only. PostgreSQL data persists in `postgres_data`.
+The initial SQL runs **only on an empty volume**; restarting containers does not
+apply subsequent SQL changes. Do not delete the volume to update an existing
+database; future schema changes need explicit versioned migrations.
+Use `docker compose down` to stop services while retaining data.
+
+For local Python development, start only the database and use the project venv:
+
+```bash
+docker compose up -d db
+cp .env.example .env
+python -m pip install -r requirements-backend-dev.txt
+python -m pip install -e .
+python -m uvicorn backend.main:create_app --factory --reload
+python -m pytest tests/test_backend.py -q
+```
+
+On PowerShell use `Copy-Item .env.example .env`. Environment variables override
+`.env`. Configure `DALASU_DATABASE_URL`, `DALASU_DATABASE_TIMEOUT_SECONDS` and
+`DALASU_CORS_ORIGINS` (JSON array, e.g. `["http://localhost:3000"]`). CORS is
+disabled for cross-origin browser clients unless origins are explicitly listed.
+The Compose API uses its internal `db` hostname; the example URL is for host Python.
+The backend has separate dependencies and does not load or train ML models on
+startup. Install both dependency files to run the complete test suite.
+
+Pool startup/shutdown follows FastAPI's
+[lifespan mechanism](https://fastapi.tiangolo.com/advanced/events/) and
+[Psycopg pool lifecycle](https://www.psycopg.org/psycopg3/docs/advanced/pool.html).
 
 ## Structure
 
@@ -104,7 +154,7 @@ Windows PowerShell:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-backend-dev.txt
 pip install -e .
 python -m pytest
 ```
@@ -114,7 +164,7 @@ bash / macOS:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-backend-dev.txt
 pip install -e .
 python -m pytest
 ```
