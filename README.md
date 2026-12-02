@@ -72,8 +72,9 @@ The [PostgreSQL schema design](docs/16-database-schema.md) defines users, fields
 crops, soil, plantings, weather, recommendations and irrigation logs.
 See the [ER diagram](diagrams/database.svg) and
 [initial SQL migration](db/migrations/001_initial_schema.sql).
-Docker Compose initializes this schema on a new PostgreSQL volume; the backend
-connects through a managed connection pool.
+Alembic revision `0001` applies this schema. Docker Compose runs a one-shot
+`migrate` service after PostgreSQL is healthy and starts the API only after
+migration succeeds. The backend connects through a managed connection pool.
 
 The [API contract v1](docs/17-api-contract.md) defines the planned endpoints,
 request/response examples, authentication, validation, and retry behavior for
@@ -81,7 +82,9 @@ the FastAPI backend and Flutter client. Business endpoint implementation remains
 
 ## Backend development
 
-Run the local API and PostgreSQL (Docker required):
+Run all required services with one command (Docker required). The Compose project
+name is fixed to `dalasu`, so Docker Desktop groups `db`, `migrate`, and `api`
+together. `migrate` exits successfully after applying migrations; this is expected.
 
 ```bash
 docker compose up -d --build
@@ -100,9 +103,24 @@ and `DALASU_DB_PORT` in `.env` (copy `.env.example` first), and use those ports 
 URLs. For host Python, also update the port in `DALASU_DATABASE_URL`.
 Its fixed credentials are for
 local development only. PostgreSQL data persists in `postgres_data`.
-The initial SQL runs **only on an empty volume**; restarting containers does not
-apply subsequent SQL changes. Do not delete the volume to update an existing
-database; future schema changes need explicit versioned migrations.
+Migrations are versioned in `db/alembic/versions`; applied revisions are tracked in
+`alembic_version`. Keep `db/migrations/001_initial_schema.sql` immutable because
+revision `0001` uses it. Add future changes as new revisions.
+
+```bash
+docker compose run --rm migrate alembic current
+docker compose run --rm migrate alembic upgrade head
+```
+
+For a database previously initialized by the SQL entrypoint, first back it up and
+verify that its schema matches `001_initial_schema.sql` exactly. Then run
+`docker compose run --rm migrate alembic stamp 0001` once to record that baseline
+without recreating tables. Never stamp an empty or mismatched database.
+
+For host development, use `alembic revision -m "describe change"` and implement
+`upgrade()` / `downgrade()` explicitly (there is no ORM metadata for autogeneration).
+`alembic downgrade base` drops all application tables and their data; use it only
+on a disposable test database. Do not delete the volume to apply schema changes.
 Use `docker compose down` to stop services while retaining data.
 
 For local Python development, start only the database and use the project venv:
@@ -112,8 +130,16 @@ docker compose up -d db
 cp .env.example .env
 python -m pip install -r requirements-backend-dev.txt
 python -m pip install -e .
+alembic upgrade head
 python -m uvicorn backend.main:create_app --factory --reload
 python -m pytest tests/test_backend.py -q
+```
+
+Migration integration test (the URL must point to an empty, disposable database;
+the test exercises a destructive downgrade):
+
+```bash
+DALASU_TEST_DATABASE_URL=postgresql://user:password@localhost:5432/dalasu_test python -m pytest tests/test_migrations.py -q
 ```
 
 On PowerShell use `Copy-Item .env.example .env`. Environment variables override

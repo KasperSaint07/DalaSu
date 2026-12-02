@@ -4,3 +4,5 @@ uvicorn==0.55.0
 psycopg[binary,pool]==3.3.9
 psycopg-pool==3.3.3
 pydantic-settings==2.16.3
+alembic==1.17.2
+SQLAlchemy==2.0.44

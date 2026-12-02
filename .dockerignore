@@ -5,3 +5,6 @@
 !src/
 !src/backend/
 !src/backend/**
+!alembic.ini
+!db/
+!db/**
