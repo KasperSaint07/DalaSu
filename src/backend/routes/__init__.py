@@ -1,6 +1,1 @@
-from fastapi import APIRouter
-
-from backend.routes.health import router as health_router
-
-router = APIRouter()
-router.include_router(health_router)
+"""HTTP routers, grouped by feature and composed in routes.py."""

@@ -4,6 +4,28 @@ from backend.config import Settings
 from backend.application import create_app
 
 
+def test_failed_requests_are_logged_without_query_strings_or_duplicate_500s(caplog):
+    app = create_app(Settings(_env_file=None))
+
+    @app.get("/test-failure")
+    def failure():
+        raise RuntimeError("test failure")
+
+    with TestClient(app) as client:
+        assert client.get("/health/live").status_code == 200
+        missing = client.get("/missing?token=secret-query")
+        failed = client.get("/test-failure")
+    records = [r for r in caplog.records
+               if r.name == "backend.middleware.failed_request_logging"]
+    assert len(records) == 2
+    assert "status=404" in records[0].getMessage()
+    assert missing.headers["X-Request-ID"] in records[0].getMessage()
+    assert "secret-query" not in caplog.text
+    assert "status=500" in records[1].getMessage()
+    assert failed.headers["X-Request-ID"] in records[1].getMessage()
+    assert records[1].exc_info is not None
+
+
 def test_cors_is_explicit_and_request_ids_are_generated():
     with TestClient(create_app(Settings(_env_file=None, cors_origins=["http://localhost:3000"]))) as client:
         response = client.get("/health/live", headers={

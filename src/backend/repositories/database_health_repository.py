@@ -5,7 +5,7 @@ from psycopg_pool import ConnectionPool, PoolTimeout
 from backend.exceptions.domain import DatabaseUnavailable
 
 
-class HealthRepository:
+class DatabaseHealthRepository:
     def __init__(self, pool: ConnectionPool):
         self.pool = pool
 
