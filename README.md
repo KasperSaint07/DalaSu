@@ -82,6 +82,33 @@ the FastAPI backend and Flutter client. Business endpoint implementation remains
 
 ## Backend development
 
+### Backend structure
+
+```text
+src/backend/
+  main.py             ASGI entry point (app instance)
+  application.py      application factory and component registration
+  config.py           environment settings (also used by Alembic)
+  routes/             HTTP endpoints and response mapping
+  dependencies/       dependency injection for routes
+  services/           application logic and repository interfaces
+  repositories/       SQL queries and database error translation
+  models/             internal domain types, independent of HTTP
+  schemas/            Pydantic request/response contracts
+  middleware/         request IDs, unexpected errors, CORS registration
+  exceptions/         domain exceptions and HTTP error handlers
+  database/           connection pool lifecycle
+tests/backend/        route, middleware, service, repository and migration tests
+```
+
+Request flow: `routes → services → repositories → PostgreSQL`. Dependencies
+assemble services; routes do not execute SQL. Services use internal models and
+repository interfaces, while schemas define HTTP representations. There are no
+ORM entities yet: persistence uses Psycopg and the schema is managed by Alembic.
+The existing ML modules and their tests remain separate from the backend.
+
+### Running the backend
+
 Run all required services with one command (Docker required). The Compose project
 name is fixed to `dalasu`, so Docker Desktop groups `db`, `migrate`, and `api`
 together. `migrate` exits successfully after applying migrations; this is expected.
@@ -131,15 +158,15 @@ cp .env.example .env
 python -m pip install -r requirements-backend-dev.txt
 python -m pip install -e .
 alembic upgrade head
-python -m uvicorn backend.main:create_app --factory --reload
-python -m pytest tests/test_backend.py -q
+python -m uvicorn backend.main:app --reload
+python -m pytest tests/backend/ -q
 ```
 
 Migration integration test (the URL must point to an empty, disposable database;
 the test exercises a destructive downgrade):
 
 ```bash
-DALASU_TEST_DATABASE_URL=postgresql://user:password@localhost:5432/dalasu_test python -m pytest tests/test_migrations.py -q
+DALASU_TEST_DATABASE_URL=postgresql://user:password@localhost:5432/dalasu_test python -m pytest tests/backend/test_migrations.py -q
 ```
 
 On PowerShell use `Copy-Item .env.example .env`. Environment variables override
