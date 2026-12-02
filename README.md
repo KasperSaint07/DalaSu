@@ -86,26 +86,115 @@ the FastAPI backend and Flutter client. Business endpoint implementation remains
 
 ```text
 src/backend/
-  main.py             ASGI entry point (app instance)
-  application.py      application factory and component registration
-  config.py           environment settings (also used by Alembic)
-  routes/             HTTP endpoints and response mapping
-  dependencies/       dependency injection for routes
-  services/           application logic and repository interfaces
-  repositories/       SQL queries and database error translation
-  models/             internal domain types, independent of HTTP
-  schemas/            Pydantic request/response contracts
-  middleware/         request IDs, unexpected errors, CORS registration
-  exceptions/         domain exceptions and HTTP error handlers
-  database/           connection pool lifecycle
-tests/backend/        route, middleware, service, repository and migration tests
+  main.py                              ASGI entry point (app instance)
+  application.py                       application factory and component registration
+  lifespan.py                          application startup and shutdown
+  config.py                            environment settings (also used by Alembic)
+  routes/
+    routes.py                          composes feature routers
+    health.py                          operational health endpoints
+  dependencies/
+    service_container.py               creates reusable repositories and services
+    service_dependencies.py            provides existing services through Depends
+  services/health_check_service.py      application readiness policy
+  repositories/database_health_repository.py
+                                       PostgreSQL availability/schema probe
+  database/connection_pool.py          database pool configuration and creation
+  models/
+    entities.py                        declarative base and eight ORM models with foreign keys
+  schemas/
+    base.py                            shared validation types and PATCH rules
+    entities.py                        creation/update/read contracts grouped by entity
+  responses/
+    health_check_response.py            Pydantic health response
+    error_response.py                   Pydantic error response
+  middleware/
+    failed_request_logging.py           logs failed requests, tracebacks and request IDs
+    registration.py                    installs logging middleware and CORS
+  exceptions/
+    domain.py                          application exceptions
+    handlers.py                        maps exceptions to HTTP status codes
+    responses.py                       builds consistent JSON error responses
+tests/backend/                         routes, services, dependencies, logs and migration tests
 ```
 
-Request flow: `routes → services → repositories → PostgreSQL`. Dependencies
-assemble services; routes do not execute SQL. Services use internal models and
-repository interfaces, while schemas define HTTP representations. There are no
-ORM entities yet: persistence uses Psycopg and the schema is managed by Alembic.
-The existing ML modules and their tests remain separate from the backend.
+Request flow: `routes → services → repositories → PostgreSQL`. Current health endpoints
+are in `routes/health.py`; `routes/routes.py` only assembles routers. Business endpoints
+remain pending. Services contain application rules; repositories execute SQL.
+
+`lifespan.py` opens the pool and builds the dependency container once per application
+lifetime. `Depends` providers return those same stateless services for subsequent
+requests. Each worker/application has its own container; there is no process-global
+cache shared between tests or applications. Repositories retain only the pool and
+borrow a connection for each operation. Request-specific state and transactions
+must not be stored on shared services or repositories.
+
+`models/` contains SQLAlchemy entities for the eight existing database tables.
+Each entity declares its foreign keys in `__table_args__`, including composite
+keys enforcing field/planting/date consistency. Importing `backend.models` assembles
+all tables and relationships without a separate registration step. Pydantic schemas in
+`schemas/entities.py`
+validate creation, allowed updates and read projections (`from_attributes=True`).
+`responses/` contains the existing health and error HTTP response envelopes.
+The health repository continues to use Psycopg; ORM entities do not create tables at
+startup. Alembic remains responsible for schema changes and uses the entity metadata
+for migration generation. The integration test checks model/migration agreement and
+an ORM insert/read against PostgreSQL.
+
+Entity validation rejects unknown properties, nonfinite numbers, invalid numeric
+precision/ranges, empty text, invalid email addresses and unknown IANA time zones.
+Dates use `YYYY-MM-DD`; timestamps require an offset and normalize to UTC. Numeric
+measurements remain `Decimal` in Python and serialize as JSON numbers; identifiers
+serialize as decimal strings. Passwords use `SecretStr`, are not trimmed, and are
+excluded from model dumps. User read projections never include password hashes.
+
+PATCH schemas reject empty updates and distinguish omitted properties from explicit
+null. Apply patches with `model_dump(exclude_unset=True)`. Only permitted nullable
+properties may be cleared. An omitted irrigation efficiency must be resolved by the
+service from the planting before persistence. Immutable soil/crop versions have no
+update schemas. The schema classes do not implement business endpoints themselves.
+
+Crop creation and weather ingestion schemas are internal. `RecommendationRequest`
+is the client calculation input; `RecommendationCreate` and `RecommendationRecord`
+contain internal persistence data, including the private input snapshot, and must
+not be exposed as public responses. Derived recommendation/irrigation response fields
+(volume, freshness, applicability, revision timestamps) still need their services and
+response contracts when business endpoints are implemented.
+
+Validators check relationships between values present in one payload (soil water
+content, temperature bounds, planting interval). Existence, ownership, season overlaps,
+root-depth/TAW checks and field-local calendar rules require loaded database state and
+remain service responsibilities. Closing a planting must compare `PlantingUpdate`
+with the stored planting before writing. Uniqueness and foreign keys are enforced by
+PostgreSQL; Pydantic does not query the database or replace those constraints.
+
+Failed application requests (4xx/5xx) are logged with method, path, status and request
+ID; unexpected exceptions also include a traceback. Query strings and request bodies
+are not included in request log messages. CORS handles preflight requests itself.
+The existing offline ML modules and their tests remain separate from the backend.
+
+### Adding a backend feature
+
+1. Add the ORM model in `models/entities.py` and explicitly export it from
+   `models/__init__.py` so Alembic can discover it. Review the generated migration;
+   never call `create_all()` on application startup.
+2. Define request/read validation in `schemas/entities.py`. Reuse shared types from
+   `schemas/base.py`; put response envelopes and computed HTTP projections in
+   `responses/`. Keep database constraints out of Pydantic schema modules.
+3. Put database queries in a repository and business decisions in a service.
+   Multi-query writes must share one transaction; do not commit each step separately.
+   A shared service must never retain a request, user, session or borrowed connection.
+4. Wire stateless services in `dependencies/service_container.py` and expose them
+   through `service_dependencies.py`. Use request-scoped dependencies for resources
+   that must belong to one request.
+5. Add a feature router, include it in `routes/routes.py`, and test validation,
+   service behavior, ownership and persistence under `tests/backend/`.
+
+Models and entity schemas are consolidated while the domain remains small. Keep
+classes grouped by entity and shared validation in `schemas/base.py`. Split by
+feature when navigation or independent development warrants it. `main.py` remains
+the entry point, `application.py` composes the app, and `lifespan.py` coordinates
+startup/shutdown and resource cleanup.
 
 ### Running the backend
 

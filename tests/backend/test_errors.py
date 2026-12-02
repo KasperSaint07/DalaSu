@@ -25,7 +25,8 @@ def test_error_envelopes_hide_inputs_and_internal_failures(caplog):
         assert "private token" not in response.text
         assert response.json()["error"]["request_id"] == response.headers["X-Request-ID"]
         failure_logs = [record for record in caplog.records
-                        if record.name == "backend.middleware.request_id"]
+                        if record.name == "backend.middleware.failed_request_logging"
+                        and record.exc_info is not None]
         assert len(failure_logs) == 1
         record = failure_logs[0]
         assert response.headers["X-Request-ID"] in record.getMessage()

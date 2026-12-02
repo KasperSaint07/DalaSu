@@ -2,10 +2,10 @@
 from fastapi import FastAPI
 
 from backend.config import Settings
-from backend.database.lifecycle import lifespan
+from backend.lifespan import lifespan
 from backend.exceptions.handlers import register_exception_handlers
-from backend.middleware import register_middleware
-from backend.routes import router
+from backend.middleware.registration import register_middleware
+from backend.routes.routes import router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

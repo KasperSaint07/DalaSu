@@ -6,6 +6,14 @@ import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from sqlalchemy import create_engine, select
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session
+
+from backend.models import Base, User
+from backend.schemas.entities import UserRead
 
 
 def test_migration_round_trip(monkeypatch):
@@ -27,8 +35,27 @@ def test_migration_round_trip(monkeypatch):
                         "weather_daily", "recommendations", "irrigation_logs",
                         "alembic_version"}
             assert tables() == expected
-            conn.execute("INSERT INTO users (email, password_hash, display_name) "
-                         "VALUES ('test@example.com', 'hash', 'Test')")
+            engine = create_engine(make_url(url).set(drivername="postgresql+psycopg"))
+            try:
+                with engine.connect() as connection:
+                    context = MigrationContext.configure(connection, opts={
+                        "compare_server_default": True,
+                    })
+                    assert compare_metadata(context, Base.metadata) == []
+                with Session(engine) as session:
+                    user = User(email="test@example.com", password_hash="hash", display_name="Test")
+                    session.add(user)
+                    session.commit()
+                    assert user.id > 0
+                    assert user.language_code == "ru"
+                    assert user.created_at is not None
+                    assert session.scalar(select(User).where(User.id == user.id)) is user
+                    projection = UserRead.model_validate(user).model_dump(mode="json")
+                    assert projection["id"] == str(user.id)
+                    assert projection["created_at"].endswith("Z")
+                    assert "password_hash" not in projection
+            finally:
+                engine.dispose()
             command.upgrade(config, "head")
             assert conn.execute("SELECT count(*) FROM users").fetchone()[0] == 1
             assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0001"

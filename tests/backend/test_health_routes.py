@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from backend.config import Settings
 from backend.application import create_app
+from backend.dependencies.service_container import create_service_container
 
 
 def test_liveness_docs_and_not_found():
@@ -33,7 +34,8 @@ def test_readiness_checks_schema_and_handles_database_failure():
 
     app = create_app(Settings(_env_file=None))
     with TestClient(app) as client:
-        app.state.db = db = Database()
+        db = Database()
+        app.state.services = create_service_container(db)
         assert client.get("/health/ready").status_code == 200
         db.fail = True
         response = client.get("/health/ready")

@@ -4,7 +4,7 @@ from starlette.exceptions import HTTPException
 
 from backend.exceptions.domain import DatabaseUnavailable
 from backend.exceptions.responses import error_response
-from backend.schemas.errors import ErrorDetail
+from backend.responses.error_response import ErrorDetail
 
 
 async def http_error(request: Request, exc: HTTPException):
