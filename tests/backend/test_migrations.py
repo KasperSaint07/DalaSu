@@ -13,7 +13,7 @@ def test_migration_round_trip(monkeypatch):
     if not url:
         pytest.skip("Set DALASU_TEST_DATABASE_URL to an empty disposable database")
     monkeypatch.setenv("DALASU_DATABASE_URL", url)
-    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    config = Config(str(Path(__file__).resolve().parents[2] / "alembic.ini"))
     with psycopg.connect(url, autocommit=True) as conn:
         def tables():
             return {row[0] for row in conn.execute(
