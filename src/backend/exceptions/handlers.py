@@ -2,9 +2,16 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
-from backend.exceptions.domain import DatabaseUnavailable
+from backend.exceptions.domain import (
+    DatabaseUnavailable,
+    EmailAlreadyExists,
+    InvalidCredentials,
+    NotAuthenticated,
+)
 from backend.exceptions.responses import error_response
 from backend.responses.error_response import ErrorDetail
+
+BEARER_CHALLENGE = {"WWW-Authenticate": "Bearer"}
 
 
 async def http_error(request: Request, exc: HTTPException):
@@ -26,7 +33,24 @@ async def database_error(request: Request, exc: DatabaseUnavailable):
     return error_response(request, 503, "SERVICE_UNAVAILABLE", "Database unavailable")
 
 
+async def email_exists_error(request: Request, exc: EmailAlreadyExists):
+    return error_response(request, 409, "EMAIL_EXISTS", "Email already registered")
+
+
+async def invalid_credentials_error(request: Request, exc: InvalidCredentials):
+    return error_response(request, 401, "INVALID_CREDENTIALS", "Invalid email or password",
+                          headers=BEARER_CHALLENGE)
+
+
+async def not_authenticated_error(request: Request, exc: NotAuthenticated):
+    return error_response(request, 401, "UNAUTHORIZED", "Not authenticated",
+                          headers=BEARER_CHALLENGE)
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(HTTPException, http_error)
     app.add_exception_handler(RequestValidationError, validation_error)
     app.add_exception_handler(DatabaseUnavailable, database_error)
+    app.add_exception_handler(EmailAlreadyExists, email_exists_error)
+    app.add_exception_handler(InvalidCredentials, invalid_credentials_error)
+    app.add_exception_handler(NotAuthenticated, not_authenticated_error)

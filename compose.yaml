@@ -29,6 +29,9 @@ services:
     environment:
       DALASU_DATABASE_URL: postgresql://dalasu:dalasu@db:5432/dalasu
       DALASU_CORS_ORIGINS: ${DALASU_CORS_ORIGINS:-[]}
+      # Read from .env; the API refuses to start while it is empty.
+      DALASU_JWT_SECRET_KEY: ${DALASU_JWT_SECRET_KEY:-}
+      DALASU_ACCESS_TOKEN_EXPIRE_MINUTES: ${DALASU_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
     ports:
       - "127.0.0.1:${DALASU_API_PORT:-8000}:8000"
     depends_on:

@@ -20,7 +20,7 @@ def test_pool_and_app_state_are_cleaned_on_failure(monkeypatch, fail_during_star
         pools.append(pool)
         return pool
 
-    def broken_container(pool):
+    def broken_container(pool, settings):
         raise RuntimeError("startup failed")
 
     monkeypatch.setattr(lifecycle, "create_connection_pool", capture_pool)

@@ -72,7 +72,8 @@ The [PostgreSQL schema design](docs/16-database-schema.md) defines users, fields
 crops, soil, plantings, weather, recommendations and irrigation logs.
 See the [ER diagram](diagrams/database.svg) and
 [initial SQL migration](db/migrations/001_initial_schema.sql).
-Alembic revision `0001` applies this schema. Docker Compose runs a one-shot
+Alembic revision `0001` applies this schema; revision `0002`
+([SQL](db/migrations/002_users_is_active.sql)) adds `users.is_active`. Docker Compose runs a one-shot
 `migrate` service after PostgreSQL is healthy and starts the API only after
 migration succeeds. The backend connects through a managed connection pool.
 
@@ -91,14 +92,22 @@ src/backend/
   lifespan.py                          application startup and shutdown
   config.py                            environment settings (also used by Alembic)
   routes/
-    routes.py                          composes feature routers
+    routes.py                          composes feature routers (business routes under /api/v1)
     health.py                          operational health endpoints
+    auth.py                            public register/login endpoints
+    users.py                           current-account endpoints (protected)
   dependencies/
     service_container.py               creates reusable repositories and services
     service_dependencies.py            provides existing services through Depends
-  services/health_check_service.py      application readiness policy
-  repositories/database_health_repository.py
-                                       PostgreSQL availability/schema probe
+    auth_dependencies.py               get_current_user / get_current_active_user
+  services/
+    health_check_service.py            application readiness policy
+    auth_service.py                    registration, login and token-to-user resolution
+    password_hasher.py                 Argon2 password hashing (pwdlib)
+    token_service.py                   JWT access tokens (PyJWT, HS256)
+  repositories/
+    database_health_repository.py      PostgreSQL availability/schema probe
+    user_repository.py                 user account queries
   database/connection_pool.py          database pool configuration and creation
   models/
     entities.py                        declarative base and eight ORM models with foreign keys
@@ -107,6 +116,7 @@ src/backend/
     entities.py                        creation/update/read contracts grouped by entity
   responses/
     health_check_response.py            Pydantic health response
+    token_response.py                   Pydantic login token response
     error_response.py                   Pydantic error response
   middleware/
     failed_request_logging.py           logs failed requests, tracebacks and request IDs
@@ -196,6 +206,52 @@ feature when navigation or independent development warrants it. `main.py` remain
 the entry point, `application.py` composes the app, and `lifespan.py` coordinates
 startup/shutdown and resource cleanup.
 
+### Authentication
+
+Registration and login are public; every other business endpoint requires
+`Authorization: Bearer <access_token>` ([API contract](docs/17-api-contract.md)).
+
+| Method | Path | Result |
+|---|---|---|
+| POST | `/api/v1/auth/register` | `201` User; `409 EMAIL_EXISTS`; `422` invalid data |
+| POST | `/api/v1/auth/login` | `200 {"access_token", "token_type": "bearer", "expires_in"}`; `401 INVALID_CREDENTIALS` |
+| GET | `/api/v1/users/me` | `200` User; `401 UNAUTHORIZED` |
+
+- Register with JSON `{"email", "password", "display_name", "language_code"?}`. Email is
+  trimmed and lowercased; passwords are 12–128 characters and are stored only as
+  Argon2 hashes (`pwdlib`). Responses never contain passwords or hashes.
+- Login takes JSON `{"email", "password"}`. Unknown email, wrong password and an
+  inactive account return the same `401`; an unknown email still runs a dummy
+  Argon2 check so response time does not reveal registered emails.
+- Access tokens are HS256 JWTs (PyJWT) with claims `sub` (user id), `iat`, `exp`.
+  There are no refresh tokens: log in again after expiry.
+- Missing, malformed, expired or forged tokens, tokens for deleted/inactive users,
+  and non-`Bearer` schemes return `401 UNAUTHORIZED` with `WWW-Authenticate: Bearer`.
+- In Swagger UI (`/docs`), call login, copy `access_token`, then paste it into
+  **Authorize** (HTTP Bearer).
+
+Protect a route with the reusable dependency:
+
+```python
+from backend.dependencies.auth_dependencies import CurrentUser
+
+@router.get("/fields")
+def list_fields(user: CurrentUser): ...  # user.id scopes ownership queries
+```
+
+`CurrentUser` is `Annotated[AuthenticatedUser, Depends(get_current_active_user)]`;
+use `get_current_user` directly only when inactive accounts must be allowed.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DALASU_JWT_SECRET_KEY` | none (required by the API) | HMAC signing key, at least 32 characters |
+| `DALASU_JWT_ALGORITHM` | `HS256` | Only `HS256` is accepted |
+| `DALASU_ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | Token lifetime, 1–1440 minutes |
+
+Generate the secret with `python -c "import secrets; print(secrets.token_urlsafe(48))"`
+and put it in `.env` (never commit it). The API refuses to start without it; Alembic
+does not need it. Changing the secret invalidates all issued tokens.
+
 ### Running the backend
 
 Run all required services with one command (Docker required). The Compose project
@@ -231,7 +287,8 @@ docker compose run --rm migrate alembic upgrade head
 For a database previously initialized by the SQL entrypoint, first back it up and
 verify that its schema matches `001_initial_schema.sql` exactly. Then run
 `docker compose run --rm migrate alembic stamp 0001` once to record that baseline
-without recreating tables. Never stamp an empty or mismatched database.
+without recreating tables, then run `alembic upgrade head` to apply later revisions.
+Never stamp an empty or mismatched database.
 
 For host development, use `alembic revision -m "describe change"` and implement
 `upgrade()` / `downgrade()` explicitly (there is no ORM metadata for autogeneration).
@@ -259,8 +316,9 @@ DALASU_TEST_DATABASE_URL=postgresql://user:password@localhost:5432/dalasu_test p
 ```
 
 On PowerShell use `Copy-Item .env.example .env`. Environment variables override
-`.env`. Configure `DALASU_DATABASE_URL`, `DALASU_DATABASE_TIMEOUT_SECONDS` and
-`DALASU_CORS_ORIGINS` (JSON array, e.g. `["http://localhost:3000"]`). CORS is
+`.env`. Configure `DALASU_DATABASE_URL`, `DALASU_DATABASE_TIMEOUT_SECONDS`,
+`DALASU_CORS_ORIGINS` (JSON array, e.g. `["http://localhost:3000"]`) and the JWT
+settings described in [Authentication](#authentication). CORS is
 disabled for cross-origin browser clients unless origins are explicitly listed.
 The Compose API uses its internal `db` hostname; the example URL is for host Python.
 The backend has separate dependencies and does not load or train ML models on
