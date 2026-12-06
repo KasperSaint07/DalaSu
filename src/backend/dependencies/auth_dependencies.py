@@ -1,10 +1,12 @@
 """Bearer-token dependencies for protected routes.
 
-Usage in any router:
+Every router mounted on ``protected_v1_router`` (routes/routes.py) already requires an
+active user through ``ProtectedRoute``. A route that needs the user writes
 
-    user: Annotated[AuthenticatedUser, Depends(get_current_active_user)]
+    def handler(user: CurrentUser): ...
 
-or the shorthand ``user: CurrentUser``.
+FastAPI resolves the dependency once per request, so this adds no second token check.
+Use ``get_current_user`` directly only where inactive accounts must be allowed.
 """
 from typing import Annotated
 
@@ -38,3 +40,6 @@ def get_current_active_user(
 
 
 CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_active_user)]
+
+# Router-level guard: APIRouter(dependencies=[ProtectedRoute]).
+ProtectedRoute = Depends(get_current_active_user)

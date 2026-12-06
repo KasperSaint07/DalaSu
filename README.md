@@ -92,20 +92,21 @@ src/backend/
   lifespan.py                          application startup and shutdown
   config.py                            environment settings (also used by Alembic)
   routes/
-    routes.py                          composes feature routers (business routes under /api/v1)
+    routes.py                          composes routers: public (auth) and protected /api/v1
     health.py                          operational health endpoints
     auth.py                            public register/login endpoints
     users.py                           current-account read/update endpoints (protected)
   dependencies/
     service_container.py               creates reusable repositories and services
     service_dependencies.py            provides existing services through Depends
-    auth_dependencies.py               get_current_user / get_current_active_user
+    auth_dependencies.py               CurrentUser, ProtectedRoute, get_current_(active_)user
   services/
     health_check_service.py            application readiness policy
     auth_service.py                    registration, login and token-to-user resolution
     password_hasher.py                 Argon2 password hashing (pwdlib)
     token_service.py                   JWT access tokens (PyJWT, HS256)
     user_service.py                    current-account profile updates
+    ownership.py                       owner-scoped lookups: require_found → 404
   repositories/
     database_health_repository.py      PostgreSQL availability/schema probe
     user_repository.py                 user account queries
@@ -198,7 +199,8 @@ The existing offline ML modules and their tests remain separate from the backend
 4. Wire stateless services in `dependencies/service_container.py` and expose them
    through `service_dependencies.py`. Use request-scoped dependencies for resources
    that must belong to one request.
-5. Add a feature router, include it in `routes/routes.py`, and test validation,
+5. Add a feature router, include it on `protected_v1_router` in `routes/routes.py`
+   (see [ownership](#protected-routes-and-resource-ownership)), and test validation,
    service behavior, ownership and persistence under `tests/backend/`.
 
 Models and entity schemas are consolidated while the domain remains small. Keep
@@ -236,17 +238,8 @@ Registration and login are public; every other business endpoint requires
 - In Swagger UI (`/docs`), call login, copy `access_token`, then paste it into
   **Authorize** (HTTP Bearer).
 
-Protect a route with the reusable dependency:
-
-```python
-from backend.dependencies.auth_dependencies import CurrentUser
-
-@router.get("/fields")
-def list_fields(user: CurrentUser): ...  # user.id scopes ownership queries
-```
-
-`CurrentUser` is `Annotated[AuthenticatedUser, Depends(get_current_active_user)]`;
-use `get_current_user` directly only when inactive accounts must be allowed.
+Routes are protected by where they are mounted; see
+[Protected routes and resource ownership](#protected-routes-and-resource-ownership).
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -257,6 +250,61 @@ use `get_current_user` directly only when inactive accounts must be allowed.
 Generate the secret with `python -c "import secrets; print(secrets.token_urlsafe(48))"`
 and put it in `.env` (never commit it). The API refuses to start without it; Alembic
 does not need it. Changing the secret invalidates all issued tokens.
+
+### Protected routes and resource ownership
+
+**Protected by default.** `routes/routes.py` has two `/api/v1` routers. Only
+register/login are on `public_v1_router`. Every other feature router goes on
+`protected_v1_router`, whose router-level `ProtectedRoute` dependency rejects missing,
+invalid or expired tokens and inactive accounts with `401 UNAUTHORIZED` +
+`WWW-Authenticate: Bearer` before any handler, body or path validation runs. A test
+calls every `/api/v1` operation without a token and fails if a new route is reachable.
+
+```python
+# routes/routes.py
+protected_v1_router.include_router(fields_router)
+```
+
+A handler that needs the caller declares `user: CurrentUser`
+(`Annotated[AuthenticatedUser, Depends(get_current_active_user)]`); FastAPI resolves
+it once per request, so this does not repeat the token check. Use `get_current_user`
+directly only where inactive accounts must be allowed.
+
+**Owned resources return the same 404 for "missing" and "someone else's".** Filter by
+owner in SQL instead of loading a row and checking it afterwards: another user's row
+is never loaded, one query suffices, and lists and updates follow the same rule with
+no gap between a check and the write. A `None` result goes through `require_found`
+(`services/ownership.py`), which raises `ResourceNotFound` → `404 RESOURCE_NOT_FOUND`,
+the same body as an unknown URL. Never return `403` or mention ownership in errors/logs.
+
+```python
+# routes/fields.py — path IDs use ResourceId: malformed/out-of-range → 422, never queried
+@router.get("/{field_id}", response_model=FieldRead)
+def read_field(field_id: ResourceId, user: CurrentUser,
+               service: Annotated[FieldService, Depends(get_field_service)]):
+    return service.get(field_id, user.id)
+
+# services/field_service.py
+def get(self, field_id: int, owner_id: int) -> FieldRecord:
+    return require_found(self.fields.get_owned(field_id, owner_id))
+```
+
+```sql
+-- Direct ownership (fields)
+SELECT ... FROM fields WHERE id = %s AND user_id = %s;
+SELECT ... FROM fields WHERE user_id = %s ORDER BY id;           -- lists
+UPDATE fields SET name = %s WHERE id = %s AND user_id = %s RETURNING ...;
+-- Nested ownership: the child must belong to the path's parent and to the user
+SELECT p.* FROM plantings p JOIN fields f ON f.id = p.field_id
+ WHERE p.id = %s AND p.field_id = %s AND f.user_id = %s;
+-- Two levels (irrigation_logs → plantings → fields)
+SELECT l.* FROM irrigation_logs l
+  JOIN plantings p ON p.id = l.planting_id JOIN fields f ON f.id = p.field_id
+ WHERE l.id = %s AND l.planting_id = %s AND p.field_id = %s AND f.user_id = %s;
+```
+
+`tests/backend/test_protected_routes.py` (test-only owned resource over HTTP) and
+`tests/backend/test_ownership_sql.py` (these queries on the real schema) show the pattern.
 
 ### Running the backend
 

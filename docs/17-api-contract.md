@@ -12,7 +12,9 @@ The existing offline ML pipeline is not an HTTP service.
 - Base path: `/api/v1`. Production transport: HTTPS. Bodies and responses use
   `application/json`; GET requests have no body. PATCH uses a partial JSON object.
 - IDs are positive PostgreSQL bigint values serialized as **decimal strings**,
-  including path parameters, to avoid precision loss in web clients.
+  including path parameters, to avoid precision loss in web clients. A malformed
+  or out-of-range path ID (not `^[1-9][0-9]{0,18}$` within bigint) returns `422
+  VALIDATION_ERROR` after authentication, without checking whether a resource exists.
 - Dates are `YYYY-MM-DD` in the field's IANA time zone. Timestamps are RFC 3339
   with an explicit offset; responses normalize timestamps to UTC (`Z`). Examples
   use `Asia/Almaty`. The server's time zone never determines a field's calendar day.

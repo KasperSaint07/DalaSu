@@ -1,5 +1,12 @@
+import os
+from pathlib import Path
+
+import psycopg
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
+from psycopg_pool import ConnectionPool
 
 from backend.application import create_app
 from backend.config import Settings
@@ -35,3 +42,25 @@ def client(users):
     app.dependency_overrides[get_user_service] = lambda: user_service
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def migrated_pool(monkeypatch):
+    """A pool on an explicitly supplied empty database, upgraded to head and cleaned up."""
+    url = os.environ.get("DALASU_TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("Set DALASU_TEST_DATABASE_URL to an empty disposable database")
+    monkeypatch.setenv("DALASU_DATABASE_URL", url)
+    config = Config(str(Path(__file__).resolve().parents[2] / "alembic.ini"))
+    with psycopg.connect(url, autocommit=True) as conn:
+        assert not conn.execute(
+            "SELECT 1 FROM pg_tables WHERE schemaname = 'public'"
+        ).fetchall(), "Refusing to test against a nonempty database"
+    command.upgrade(config, "head")
+    try:
+        with ConnectionPool(url, min_size=0, max_size=1) as pool:
+            yield pool
+    finally:
+        command.downgrade(config, "base")
+        with psycopg.connect(url, autocommit=True) as conn:
+            conn.execute("DROP TABLE IF EXISTS alembic_version")
