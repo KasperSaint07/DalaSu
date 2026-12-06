@@ -1,15 +1,9 @@
 """User repository: driver-error translation offline, SQL against a disposable DB."""
-import os
 from contextlib import contextmanager
-from pathlib import Path
 
-import psycopg
 import pytest
-from alembic import command
-from alembic.config import Config
 from psycopg import OperationalError
 from psycopg.errors import UniqueViolation
-from psycopg_pool import ConnectionPool
 
 from backend.exceptions.domain import DatabaseUnavailable, EmailAlreadyExists
 from backend.repositories.user_repository import UserRepository
@@ -57,28 +51,6 @@ def test_update_profile_refuses_non_profile_columns(changes):
     # The guard runs before any connection is borrowed, so no query is attempted.
     with pytest.raises(ValueError):
         UserRepository(FailingPool(AssertionError("must not query"))).update_profile(1, changes)
-
-
-@pytest.fixture
-def migrated_pool(monkeypatch):
-    """A pool on an explicitly supplied empty database, upgraded to head and cleaned up."""
-    url = os.environ.get("DALASU_TEST_DATABASE_URL")
-    if not url:
-        pytest.skip("Set DALASU_TEST_DATABASE_URL to an empty disposable database")
-    monkeypatch.setenv("DALASU_DATABASE_URL", url)
-    config = Config(str(Path(__file__).resolve().parents[2] / "alembic.ini"))
-    with psycopg.connect(url, autocommit=True) as conn:
-        assert not conn.execute(
-            "SELECT 1 FROM pg_tables WHERE schemaname = 'public'"
-        ).fetchall(), "Refusing to test against a nonempty database"
-    command.upgrade(config, "head")
-    try:
-        with ConnectionPool(url, min_size=0, max_size=1) as pool:
-            yield pool
-    finally:
-        command.downgrade(config, "base")
-        with psycopg.connect(url, autocommit=True) as conn:
-            conn.execute("DROP TABLE IF EXISTS alembic_version")
 
 
 def test_user_repository_against_postgresql(migrated_pool):
