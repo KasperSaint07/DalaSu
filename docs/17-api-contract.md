@@ -1,7 +1,8 @@
 # DalaSu API contract v1
 
-Status: proposed implementation contract, 2026-12-01. These endpoints are **not
-implemented**. This document defines the first FastAPI/Flutter integration against
+Status: implementation contract, 2026-12-01. **Implemented:** `POST /auth/register`,
+`POST /auth/login`, `GET /users/me` and `PATCH /users/me` (DAL-49, DAL-50). All other
+endpoints are **not implemented yet**. This document defines the first FastAPI/Flutter integration against
 the [application schema](16-database-schema.md) and [requirements](06-requirements.md).
 Examples are synthetic fixtures, not measured weather or validated recommendations.
 The existing offline ML pipeline is not an HTTP service.
@@ -95,7 +96,8 @@ verification and password recovery need separate contracts and implementation.
 
 Trim and lowercase email before validation/storage; require a valid email address.
 Password length is 12–128 characters, without trimming or truncation. Never return
-or log passwords/hashes. `display_name` is trimmed and nonempty. `language_code`
+or log passwords/hashes. `display_name` is trimmed, nonempty and at most 100
+characters after trimming. `language_code`
 is optional at registration (default `ru`), and must be `ru` or `kk`.
 Duplicate normalized email returns `409 EMAIL_EXISTS`.
 
@@ -111,8 +113,11 @@ Duplicate normalized email returns `409 EMAIL_EXISTS`.
 
 Unknown email and wrong password both return `401 INVALID_CREDENTIALS`.
 `PATCH /users/me` accepts one or both of `display_name`, `language_code`, neither
-nullable. Example request: `{"language_code":"kk"}`. Response is User above with
-`language_code: "kk"`. Email/password changes are outside v1.
+nullable, with the same rules as registration. Omitted properties are unchanged.
+Example request: `{"language_code":"kk"}`. Response is User above with
+`language_code: "kk"`. An empty object, `null`, an invalid value, or any other
+property (`email`, `password`, `id`, ...) returns `422 VALIDATION_ERROR` and changes
+nothing. Email/password changes are outside v1.
 
 ## Fields and crop catalog
 

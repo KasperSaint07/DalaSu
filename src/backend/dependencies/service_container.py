@@ -10,12 +10,14 @@ from backend.services.auth_service import AuthService
 from backend.services.health_check_service import HealthCheckService
 from backend.services.password_hasher import PasswordHasher
 from backend.services.token_service import TokenService
+from backend.services.user_service import UserService
 
 
 @dataclass(frozen=True)
 class ServiceContainer:
     health_check_service: HealthCheckService
     auth_service: AuthService
+    user_service: UserService
 
 
 def create_token_service(settings: Settings) -> TokenService:
@@ -26,8 +28,9 @@ def create_token_service(settings: Settings) -> TokenService:
 
 
 def create_service_container(pool: ConnectionPool, settings: Settings) -> ServiceContainer:
+    users = UserRepository(pool)
     return ServiceContainer(
         health_check_service=HealthCheckService(DatabaseHealthRepository(pool)),
-        auth_service=AuthService(UserRepository(pool), PasswordHasher(),
-                                 create_token_service(settings)),
+        auth_service=AuthService(users, PasswordHasher(), create_token_service(settings)),
+        user_service=UserService(users),
     )

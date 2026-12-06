@@ -1,75 +1,11 @@
 """Auth HTTP behavior with an in-memory user store in place of PostgreSQL."""
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from itertools import count
 
 import jwt
 import pytest
-from fastapi.testclient import TestClient
 
-from backend.application import create_app
-from backend.config import Settings
-from backend.dependencies.service_dependencies import get_auth_service
-from backend.exceptions.domain import EmailAlreadyExists
-from backend.repositories.user_repository import UserRecord
-from backend.services.auth_service import AuthService
-from backend.services.password_hasher import PasswordHasher
-from backend.services.token_service import TokenService
-
-# 64 bytes so the HS512 algorithm-confusion case raises no key-length warning.
-SECRET = "route-test-jwt-secret-" + "0123456789abcdef" * 2 + "0123456789"
-PASSWORD = "correct-horse-battery"
-REGISTRATION = {"email": " Farmer@Example.COM ", "password": PASSWORD,
-                "display_name": " Алия ", "language_code": "kk"}
-
-
-class InMemoryUsers:
-    def __init__(self):
-        self.rows: dict[int, UserRecord] = {}
-        self.ids = count(1)
-
-    def create(self, email, password_hash, display_name, language_code):
-        if any(row.email == email for row in self.rows.values()):
-            raise EmailAlreadyExists()
-        record = UserRecord(id=next(self.ids), email=email, password_hash=password_hash,
-                            display_name=display_name, language_code=language_code,
-                            is_active=True, created_at=datetime.now(timezone.utc))
-        self.rows[record.id] = record
-        return record
-
-    def get_by_email(self, email):
-        return next((row for row in self.rows.values() if row.email == email), None)
-
-    def get_by_id(self, user_id):
-        return self.rows.get(user_id)
-
-
-@pytest.fixture
-def users():
-    return InMemoryUsers()
-
-
-@pytest.fixture
-def client(users):
-    app = create_app(Settings(_env_file=None))
-    service = AuthService(users, PasswordHasher(), TokenService(SECRET, "HS256", 60))
-    app.dependency_overrides[get_auth_service] = lambda: service
-    with TestClient(app) as test_client:
-        yield test_client
-
-
-def register(client, **overrides):
-    return client.post("/api/v1/auth/register", json={**REGISTRATION, **overrides})
-
-
-def login(client, email="farmer@example.com", password=PASSWORD):
-    return client.post("/api/v1/auth/login", json={"email": email, "password": password})
-
-
-def assert_unauthorized(response, code="UNAUTHORIZED"):
-    assert response.status_code == 401
-    assert response.headers["WWW-Authenticate"] == "Bearer"
-    assert response.json()["error"]["code"] == code
+from fake_users import PASSWORD, REGISTRATION, SECRET, assert_unauthorized, login, register
 
 
 def test_register_returns_normalized_user_without_password(client, users):
@@ -96,6 +32,14 @@ def test_register_rejects_password_length_without_echoing_it(client, password):
     response = register(client, password=password)
     assert response.status_code == 422
     assert password not in response.text
+
+
+def test_register_limits_display_name_to_100_characters(client):
+    response = register(client, display_name="Я" * 101)
+    assert response.status_code == 422
+    assert response.json()["error"]["details"] == [
+        {"field": "body.display_name", "message": "Invalid value"}]
+    assert register(client, display_name=" " + "Я" * 100 + " ").status_code == 201
 
 
 def test_login_returns_bearer_token_for_user(client):

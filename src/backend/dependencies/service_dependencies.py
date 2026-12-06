@@ -6,6 +6,7 @@ from fastapi import Depends, Request
 from backend.dependencies.service_container import ServiceContainer
 from backend.services.auth_service import AuthService
 from backend.services.health_check_service import HealthCheckService
+from backend.services.user_service import UserService
 
 
 def get_service_container(request: Request) -> ServiceContainer:
@@ -22,3 +23,9 @@ def get_auth_service(
     services: Annotated[ServiceContainer, Depends(get_service_container)],
 ) -> AuthService:
     return services.auth_service
+
+
+def get_user_service(
+    services: Annotated[ServiceContainer, Depends(get_service_container)],
+) -> UserService:
+    return services.user_service
