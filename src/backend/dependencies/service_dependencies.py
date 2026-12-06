@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 
 from backend.dependencies.service_container import ServiceContainer
+from backend.services.auth_service import AuthService
 from backend.services.health_check_service import HealthCheckService
 
 
@@ -15,3 +16,9 @@ def get_health_service(
     services: Annotated[ServiceContainer, Depends(get_service_container)],
 ) -> HealthCheckService:
     return services.health_check_service
+
+
+def get_auth_service(
+    services: Annotated[ServiceContainer, Depends(get_service_container)],
+) -> AuthService:
+    return services.auth_service

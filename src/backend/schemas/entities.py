@@ -49,6 +49,13 @@ class UserCreate(EntitySchema):
     language_code: LanguageCode = "ru"
 
 
+class LoginRequest(EntitySchema):
+    email: NormalizedEmail
+    # Length rules apply at registration; login only bounds the hashing input.
+    password: Annotated[SecretStr, Field(min_length=1, max_length=128)] = Field(
+        exclude=True, repr=False)
+
+
 class UserUpdate(PartialUpdateSchema):
     display_name: NonEmptyText | None = None
     language_code: LanguageCode | None = None

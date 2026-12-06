@@ -35,7 +35,7 @@ def test_readiness_checks_schema_and_handles_database_failure():
     app = create_app(Settings(_env_file=None))
     with TestClient(app) as client:
         db = Database()
-        app.state.services = create_service_container(db)
+        app.state.services = create_service_container(db, app.state.settings)
         assert client.get("/health/ready").status_code == 200
         db.fail = True
         response = client.get("/health/ready")

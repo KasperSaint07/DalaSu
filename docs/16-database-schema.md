@@ -6,8 +6,9 @@ Scientific datasets and trained models remain in their existing files (ADR 0002)
 
 ## Artifacts and installation
 
-- [Executable initial migration](../db/migrations/001_initial_schema.sql) is the
-  authoritative column/type/nullability/constraint definition.
+- [Executable initial migration](../db/migrations/001_initial_schema.sql) plus later
+  numbered migrations (e.g. [002](../db/migrations/002_users_is_active.sql), which adds
+  `users.is_active`) are the authoritative column/type/nullability/constraint definition.
 - [ER diagram (SVG)](../diagrams/database.svg) and
   [editable PlantUML source](../diagrams/database.puml) show the main attributes.
   Shared `created_at` columns are omitted from the diagram for readability.
@@ -16,9 +17,10 @@ Apply once to an **empty application database**, using a migration-owner role:
 
 ```bash
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/001_initial_schema.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/002_users_is_active.sql
 ```
 
-The migration is transactional, creates exactly eight tables, and requires no
+Each migration is transactional; 001 creates exactly eight tables, and requires no
 PostGIS or other extension. Do not rerun it against an initialized database.
 Future changes require numbered migrations; there is deliberately no destructive
 reset script. Application roles must not own the schema.
@@ -109,7 +111,7 @@ next balance calculation (FR-10).
 The schema is not an authorization layer. Every read/write must scope ownership
 through `fields.user_id`; clients cannot supply another user's field/planting ID
 without an ownership check. Use parameterized queries and securely hashed
-passwords; never store plaintext passwords. Row-level security, auth endpoints,
+passwords; never store plaintext passwords. Row-level security,
 email verification and shared advisor access are future integration work.
 
 Validate IANA time zones, provider payloads, non-finite numeric inputs, planting
