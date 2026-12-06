@@ -5,6 +5,7 @@ from fastapi import Depends, Request
 
 from backend.dependencies.service_container import ServiceContainer
 from backend.services.auth_service import AuthService
+from backend.services.crop_service import CropService
 from backend.services.health_check_service import HealthCheckService
 from backend.services.user_service import UserService
 
@@ -29,3 +30,9 @@ def get_user_service(
     services: Annotated[ServiceContainer, Depends(get_service_container)],
 ) -> UserService:
     return services.user_service
+
+
+def get_crop_service(
+    services: Annotated[ServiceContainer, Depends(get_service_container)],
+) -> CropService:
+    return services.crop_service

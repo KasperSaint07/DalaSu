@@ -8,7 +8,8 @@ Scientific datasets and trained models remain in their existing files (ADR 0002)
 
 - [Executable initial migration](../db/migrations/001_initial_schema.sql) plus later
   numbered migrations (e.g. [002](../db/migrations/002_users_is_active.sql), which adds
-  `users.is_active`) are the authoritative column/type/nullability/constraint definition.
+  `users.is_active`, and [003](../db/migrations/003_seed_crops.sql), which seeds the
+  [crop catalog](18-crop-catalog.md)) are the authoritative column/type/nullability/constraint definition.
 - [ER diagram (SVG)](../diagrams/database.svg) and
   [editable PlantUML source](../diagrams/database.puml) show the main attributes.
   Shared `created_at` columns are omitted from the diagram for readability.
@@ -18,6 +19,7 @@ Apply once to an **empty application database**, using a migration-owner role:
 ```bash
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/001_initial_schema.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/002_users_is_active.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/003_seed_crops.sql
 ```
 
 Each migration is transactional; 001 creates exactly eight tables, and requires no
