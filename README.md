@@ -57,6 +57,7 @@ Pre-defense 1 documents are in `docs/`. Diagram sources are in `diagrams/`. Deci
 | 9 | [Verification and evaluation plan](docs/09-verification-and-evaluation-plan.md) |
 | 10 | [Project management and risks](docs/10-project-management-and-risks.md) |
 | 11 | [Supervisor feedback](docs/11-supervisor-feedback.md) |
+| 18 | [Crop catalog (FAO-56)](docs/18-crop-catalog.md) |
 
 
 Diagram sources (PlantUML) are in [`diagrams/`](diagrams/).
@@ -73,7 +74,9 @@ crops, soil, plantings, weather, recommendations and irrigation logs.
 See the [ER diagram](diagrams/database.svg) and
 [initial SQL migration](db/migrations/001_initial_schema.sql).
 Alembic revision `0001` applies this schema; revision `0002`
-([SQL](db/migrations/002_users_is_active.sql)) adds `users.is_active`. Docker Compose runs a one-shot
+([SQL](db/migrations/002_users_is_active.sql)) adds `users.is_active`; revision `0003`
+([SQL](db/migrations/003_seed_crops.sql)) seeds the [crop catalog](docs/18-crop-catalog.md)
+`fao56-kz-v1` (7 crops). Docker Compose runs a one-shot
 `migrate` service after PostgreSQL is healthy and starts the API only after
 migration succeeds. The backend connects through a managed connection pool.
 
@@ -95,6 +98,7 @@ src/backend/
     routes.py                          composes routers: public (auth) and protected /api/v1
     health.py                          operational health endpoints
     auth.py                            public register/login endpoints
+    crops.py                           crop catalog list (paginated)
     users.py                           current-account read/update endpoints (protected)
   dependencies/
     service_container.py               creates reusable repositories and services
@@ -106,19 +110,23 @@ src/backend/
     password_hasher.py                 Argon2 password hashing (pwdlib)
     token_service.py                   JWT access tokens (PyJWT, HS256)
     user_service.py                    current-account profile updates
+    crop_service.py                    crop catalog pages
     ownership.py                       owner-scoped lookups: require_found → 404
   repositories/
     database_health_repository.py      PostgreSQL availability/schema probe
     user_repository.py                 user account queries
+    crop_repository.py                 crop catalog keyset queries
   database/connection_pool.py          database pool configuration and creation
   models/
     entities.py                        declarative base and eight ORM models with foreign keys
   schemas/
     base.py                            shared validation types and PATCH rules
     entities.py                        creation/update/read contracts grouped by entity
+    pagination.py                      limit/cursor parameters and opaque cursors
   responses/
     health_check_response.py            Pydantic health response
     token_response.py                   Pydantic login token response
+    page.py                             Page[T] collection envelope
     error_response.py                   Pydantic error response
   middleware/
     failed_request_logging.py           logs failed requests, tracebacks and request IDs
@@ -302,6 +310,14 @@ SELECT l.* FROM irrigation_logs l
   JOIN plantings p ON p.id = l.planting_id JOIN fields f ON f.id = p.field_id
  WHERE l.id = %s AND l.planting_id = %s AND p.field_id = %s AND f.user_id = %s;
 ```
+
+**Collections** return `Page[T]` (`{"items": [...], "next_cursor": ...}`) ordered by
+`id ASC`. Add `page: Annotated[PageRequest, Depends(page_params("<resource>"))]` to the
+route, query `WHERE id > %s ... ORDER BY id LIMIT limit + 1` (plus the owner filter), and
+return `encode_cursor("<resource>", last_id)` when the extra row exists (see
+`services/crop_service.py`). `limit` is 1–100 (default 20). Malformed cursors and cursors
+from another list return `422 VALIDATION_ERROR`; a list with filters must store them in
+the cursor and compare them.
 
 `tests/backend/test_protected_routes.py` (test-only owned resource over HTTP) and
 `tests/backend/test_ownership_sql.py` (these queries on the real schema) show the pattern.

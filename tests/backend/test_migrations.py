@@ -59,7 +59,7 @@ def test_migration_round_trip(monkeypatch):
                 engine.dispose()
             command.upgrade(config, "head")
             assert conn.execute("SELECT count(*) FROM users").fetchone()[0] == 1
-            assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0002"
+            assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0003"
             command.downgrade(config, "base")
             assert tables() == {"alembic_version"}
             command.upgrade(config, "head")
