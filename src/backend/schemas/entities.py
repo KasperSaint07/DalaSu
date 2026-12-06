@@ -2,6 +2,7 @@
 from backend.schemas.base import (
     CalendarDate,
     DatabaseId,
+    DisplayName,
     Efficiency,
     EntitySchema,
     LanguageCode,
@@ -45,7 +46,7 @@ Password = Annotated[SecretStr, Field(min_length=12, max_length=128)]
 class UserCreate(EntitySchema):
     email: NormalizedEmail
     password: Password = Field(exclude=True, repr=False)
-    display_name: NonEmptyText
+    display_name: DisplayName
     language_code: LanguageCode = "ru"
 
 
@@ -57,7 +58,7 @@ class LoginRequest(EntitySchema):
 
 
 class UserUpdate(PartialUpdateSchema):
-    display_name: NonEmptyText | None = None
+    display_name: DisplayName | None = None
     language_code: LanguageCode | None = None
 
 

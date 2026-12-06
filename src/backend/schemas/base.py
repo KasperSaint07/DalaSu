@@ -60,6 +60,14 @@ DatabaseId = Annotated[
 NonEmptyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, strict=True)]
 
 
+DISPLAY_NAME_MAX_LENGTH = 100
+
+
+# Input-only limit (after trimming); read projections accept any stored nonempty name.
+DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
+                                               max_length=DISPLAY_NAME_MAX_LENGTH, strict=True)]
+
+
 LanguageCode = Literal["ru", "kk"]
 
 

@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-from psycopg import Error
+from psycopg import Error, sql
 from psycopg.errors import UniqueViolation
 from psycopg.rows import class_row
 from psycopg_pool import ConnectionPool, PoolTimeout
@@ -23,6 +23,8 @@ class UserRecord:
 
 
 COLUMNS = "id, email, password_hash, display_name, language_code, is_active, created_at"
+# Only these columns may change through the profile update; never email/hash/is_active.
+PROFILE_COLUMNS = ("display_name", "language_code")
 
 
 class UserRepository:
@@ -51,11 +53,24 @@ class UserRepository:
     def get_by_id(self, user_id: int) -> UserRecord | None:
         return self._fetch_one(f"SELECT {COLUMNS} FROM users WHERE id = %s", (user_id,))
 
-    def _fetch_one(self, sql: str, params: tuple) -> UserRecord | None:
+    def update_profile(self, user_id: int, changes: dict[str, str]) -> UserRecord | None:
+        """Apply profile changes; None when the user no longer exists."""
+        unknown = set(changes) - set(PROFILE_COLUMNS)
+        if not changes or unknown:
+            raise ValueError(f"Unsupported profile columns: {sorted(unknown)}")
+        assignments = sql.SQL(", ").join(
+            sql.SQL("{} = {}").format(sql.Identifier(column), sql.Placeholder(column))
+            for column in PROFILE_COLUMNS if column in changes
+        )
+        query = sql.SQL("UPDATE users SET {} WHERE id = {} RETURNING {}").format(
+            assignments, sql.Placeholder("user_id"), sql.SQL(COLUMNS))
+        return self._fetch_one(query, {**changes, "user_id": user_id})
+
+    def _fetch_one(self, query, params) -> UserRecord | None:
         try:
             with self.pool.connection() as conn:
                 cursor = conn.cursor(row_factory=class_row(UserRecord))
-                cursor.execute(sql, params)
+                cursor.execute(query, params)
                 return cursor.fetchone()
         except (Error, PoolTimeout) as exc:
             raise DatabaseUnavailable() from exc

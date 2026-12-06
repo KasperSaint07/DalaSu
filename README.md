@@ -95,7 +95,7 @@ src/backend/
     routes.py                          composes feature routers (business routes under /api/v1)
     health.py                          operational health endpoints
     auth.py                            public register/login endpoints
-    users.py                           current-account endpoints (protected)
+    users.py                           current-account read/update endpoints (protected)
   dependencies/
     service_container.py               creates reusable repositories and services
     service_dependencies.py            provides existing services through Depends
@@ -105,6 +105,7 @@ src/backend/
     auth_service.py                    registration, login and token-to-user resolution
     password_hasher.py                 Argon2 password hashing (pwdlib)
     token_service.py                   JWT access tokens (PyJWT, HS256)
+    user_service.py                    current-account profile updates
   repositories/
     database_health_repository.py      PostgreSQL availability/schema probe
     user_repository.py                 user account queries
@@ -216,9 +217,11 @@ Registration and login are public; every other business endpoint requires
 | POST | `/api/v1/auth/register` | `201` User; `409 EMAIL_EXISTS`; `422` invalid data |
 | POST | `/api/v1/auth/login` | `200 {"access_token", "token_type": "bearer", "expires_in"}`; `401 INVALID_CREDENTIALS` |
 | GET | `/api/v1/users/me` | `200` User; `401 UNAUTHORIZED` |
+| PATCH | `/api/v1/users/me` | `200` User; `401 UNAUTHORIZED`; `422` invalid/empty/unknown fields |
 
 - Register with JSON `{"email", "password", "display_name", "language_code"?}`. Email is
-  trimmed and lowercased; passwords are 12–128 characters and are stored only as
+  trimmed and lowercased; `display_name` is trimmed, 1–100 characters; `language_code`
+  is `ru` (default) or `kk`; passwords are 12–128 characters and are stored only as
   Argon2 hashes (`pwdlib`). Responses never contain passwords or hashes.
 - Login takes JSON `{"email", "password"}`. Unknown email, wrong password and an
   inactive account return the same `401`; an unknown email still runs a dummy
@@ -227,6 +230,9 @@ Registration and login are public; every other business endpoint requires
   There are no refresh tokens: log in again after expiry.
 - Missing, malformed, expired or forged tokens, tokens for deleted/inactive users,
   and non-`Bearer` schemes return `401 UNAUTHORIZED` with `WWW-Authenticate: Bearer`.
+- `PATCH /api/v1/users/me` changes `display_name` and/or `language_code` (same rules
+  as registration). Omitted fields stay unchanged; an empty body, `null`, or any other
+  property (email, password, `is_active`, ...) is rejected with `422`.
 - In Swagger UI (`/docs`), call login, copy `access_token`, then paste it into
   **Authorize** (HTTP Bearer).
 
