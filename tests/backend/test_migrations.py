@@ -12,8 +12,9 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
-from backend.models import Base, User
-from backend.schemas.entities import UserRead
+from backend.database.model_registry import Base
+from backend.modules.auth.models import User
+from backend.modules.auth.schemas import UserRead
 
 
 def test_migration_round_trip(monkeypatch):
