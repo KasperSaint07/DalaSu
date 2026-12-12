@@ -1,5 +1,5 @@
 """Offline regression coverage for ownership links used by Alembic."""
-from backend.models import Base
+from backend.database.model_registry import Base
 
 
 def test_all_foreign_keys_are_registered_without_manual_initialization():

@@ -117,11 +117,15 @@ src/backend/
     user_repository.py                 user account queries
     crop_repository.py                 crop catalog keyset queries
   database/connection_pool.py          database pool configuration and creation
-  models/
-    entities.py                        declarative base and eight ORM models with foreign keys
+  modules/{auth,fields,plantings,weather,recommendations,journal}/
+    models.py                          domain-owned ORM models
+    schemas.py                         domain-owned creation/update/read contracts
+  database/base.py                     single shared declarative base
+  database/model_registry.py           loads all eight models for Alembic
+  models/entities.py                   compatibility exports for previous imports
   schemas/
     base.py                            shared validation types and PATCH rules
-    entities.py                        creation/update/read contracts grouped by entity
+    entities.py                        compatibility exports for previous imports
     pagination.py                      limit/cursor parameters and opaque cursors
   responses/
     health_check_response.py            Pydantic health response
@@ -149,11 +153,11 @@ cache shared between tests or applications. Repositories retain only the pool an
 borrow a connection for each operation. Request-specific state and transactions
 must not be stored on shared services or repositories.
 
-`models/` contains SQLAlchemy entities for the eight existing database tables.
+`modules/` contains domain-owned SQLAlchemy entities for the eight existing database tables.
 Each entity declares its foreign keys in `__table_args__`, including composite
-keys enforcing field/planting/date consistency. Importing `backend.models` assembles
-all tables and relationships without a separate registration step. Pydantic schemas in
-`schemas/entities.py`
+keys enforcing field/planting/date consistency. Importing `backend.database.model_registry`
+assembles all tables; `backend.models` retains compatible exports. Pydantic schemas in
+each domain's `schemas.py`
 validate creation, allowed updates and read projections (`from_attributes=True`).
 `responses/` contains the existing health and error HTTP response envelopes.
 The health repository continues to use Psycopg; ORM entities do not create tables at
@@ -195,12 +199,13 @@ The existing offline ML modules and their tests remain separate from the backend
 
 ### Adding a backend feature
 
-1. Add the ORM model in `models/entities.py` and explicitly export it from
-   `models/__init__.py` so Alembic can discover it. Review the generated migration;
+1. Add the ORM model in the owning domain's `models.py`, inherit the shared
+   `database.base.Base`, and import it in `database/model_registry.py` so Alembic
+   can discover it. Review the generated migration;
    never call `create_all()` on application startup.
-2. Define request/read validation in `schemas/entities.py`. Reuse shared types from
-   `schemas/base.py`; put response envelopes and computed HTTP projections in
-   `responses/`. Keep database constraints out of Pydantic schema modules.
+2. Define request/read validation in the owning domain's `schemas.py`. Reuse shared
+   types from `schemas/base.py`; put computed HTTP projections in domain `responses.py`
+   and common envelopes in `responses/`. Keep database constraints out of schemas.
 3. Put database queries in a repository and business decisions in a service.
    Multi-query writes must share one transaction; do not commit each step separately.
    A shared service must never retain a request, user, session or borrowed connection.
@@ -211,9 +216,11 @@ The existing offline ML modules and their tests remain separate from the backend
    (see [ownership](#protected-routes-and-resource-ownership)), and test validation,
    service behavior, ownership and persistence under `tests/backend/`.
 
-Models and entity schemas are consolidated while the domain remains small. Keep
-classes grouped by entity and shared validation in `schemas/base.py`. Split by
-feature when navigation or independent development warrants it. `main.py` remains
+Models and entity schemas are organized into six domains. Soil belongs to `fields`,
+and the crop catalog belongs to `plantings`. Previous `models` and `schemas` exports
+remain compatible; new code should import directly from the owning domain.
+Common validation stays in `schemas/base.py`. Add domain routers, services and
+repositories only when implementing their scenarios. `main.py` remains
 the entry point, `application.py` composes the app, and `lifespan.py` coordinates
 startup/shutdown and resource cleanup.
 
@@ -361,7 +368,8 @@ without recreating tables, then run `alembic upgrade head` to apply later revisi
 Never stamp an empty or mismatched database.
 
 For host development, use `alembic revision -m "describe change"` and implement
-`upgrade()` / `downgrade()` explicitly (there is no ORM metadata for autogeneration).
+`upgrade()` / `downgrade()` explicitly, or use `--autogenerate` against the model
+registry metadata and review the generated revision manually.
 `alembic downgrade base` drops all application tables and their data; use it only
 on a disposable test database. Do not delete the volume to apply schema changes.
 Use `docker compose down` to stop services while retaining data.

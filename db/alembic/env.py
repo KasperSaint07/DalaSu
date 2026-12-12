@@ -4,7 +4,7 @@ from sqlalchemy import create_engine, pool
 from sqlalchemy.engine import make_url
 
 from backend.config import Settings
-from backend.models import Base
+from backend.database.model_registry import Base
 
 settings = Settings()
 url = make_url(settings.database_url.get_secret_value())

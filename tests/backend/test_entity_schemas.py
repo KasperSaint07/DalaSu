@@ -6,16 +6,16 @@ import json
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from backend.models import User
+from backend.modules.auth.models import User
 from backend.schemas.base import CalendarDate, DatabaseId, UtcTimestamp
-from backend.schemas.entities import CropCreate
-from backend.schemas.entities import FieldCreate, FieldRead, FieldUpdate
-from backend.schemas.entities import IrrigationLogCreate, IrrigationLogUpdate
-from backend.schemas.entities import PlantingCreate, PlantingRead, PlantingUpdate
-from backend.schemas.entities import RecommendationCreate, RecommendationRequest
-from backend.schemas.entities import SoilCreate
-from backend.schemas.entities import UserCreate, UserRead, UserUpdate
-from backend.schemas.entities import WeatherDailyCreate
+from backend.modules.plantings.schemas import CropCreate
+from backend.modules.fields.schemas import FieldCreate, FieldRead, FieldUpdate
+from backend.modules.journal.schemas import IrrigationLogCreate, IrrigationLogUpdate
+from backend.modules.plantings.schemas import PlantingCreate, PlantingRead, PlantingUpdate
+from backend.modules.recommendations.schemas import RecommendationCreate, RecommendationRequest
+from backend.modules.fields.schemas import SoilCreate
+from backend.modules.auth.schemas import UserCreate, UserRead, UserUpdate
+from backend.modules.weather.schemas import WeatherDailyCreate
 
 FIELD = dict(name=" Field ", area_ha=12, latitude=43.25, longitude=76.95)
 SOIL = dict(texture="loam", field_capacity=0.3, wilting_point=0.15, depth_m=1.2, source="manual")
