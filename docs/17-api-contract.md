@@ -1,7 +1,9 @@
 # DalaSu API contract v1
 
-Status: proposed implementation contract, 2026-12-01. These endpoints are **not
-implemented**. This document defines the first FastAPI/Flutter integration against
+Status: implementation contract, 2026-12-01. **Implemented:** `POST /auth/register`,
+`POST /auth/login`, `GET /users/me`, `PATCH /users/me` (DAL-49, DAL-50) and
+`GET /crops` (DAL-52). All other
+endpoints are **not implemented yet**. This document defines the first FastAPI/Flutter integration against
 the [application schema](16-database-schema.md) and [requirements](06-requirements.md).
 Examples are synthetic fixtures, not measured weather or validated recommendations.
 The existing offline ML pipeline is not an HTTP service.
@@ -11,7 +13,9 @@ The existing offline ML pipeline is not an HTTP service.
 - Base path: `/api/v1`. Production transport: HTTPS. Bodies and responses use
   `application/json`; GET requests have no body. PATCH uses a partial JSON object.
 - IDs are positive PostgreSQL bigint values serialized as **decimal strings**,
-  including path parameters, to avoid precision loss in web clients.
+  including path parameters, to avoid precision loss in web clients. A malformed
+  or out-of-range path ID (not `^[1-9][0-9]{0,18}$` within bigint) returns `422
+  VALIDATION_ERROR` after authentication, without checking whether a resource exists.
 - Dates are `YYYY-MM-DD` in the field's IANA time zone. Timestamps are RFC 3339
   with an explicit offset; responses normalize timestamps to UTC (`Z`). Examples
   use `Asia/Almaty`. The server's time zone never determines a field's calendar day.
@@ -95,7 +99,8 @@ verification and password recovery need separate contracts and implementation.
 
 Trim and lowercase email before validation/storage; require a valid email address.
 Password length is 12–128 characters, without trimming or truncation. Never return
-or log passwords/hashes. `display_name` is trimmed and nonempty. `language_code`
+or log passwords/hashes. `display_name` is trimmed, nonempty and at most 100
+characters after trimming. `language_code`
 is optional at registration (default `ru`), and must be `ru` or `kk`.
 Duplicate normalized email returns `409 EMAIL_EXISTS`.
 
@@ -111,8 +116,11 @@ Duplicate normalized email returns `409 EMAIL_EXISTS`.
 
 Unknown email and wrong password both return `401 INVALID_CREDENTIALS`.
 `PATCH /users/me` accepts one or both of `display_name`, `language_code`, neither
-nullable. Example request: `{"language_code":"kk"}`. Response is User above with
-`language_code: "kk"`. Email/password changes are outside v1.
+nullable, with the same rules as registration. Omitted properties are unchanged.
+Example request: `{"language_code":"kk"}`. Response is User above with
+`language_code: "kk"`. An empty object, `null`, an invalid value, or any other
+property (`email`, `password`, `id`, ...) returns `422 VALIDATION_ERROR` and changes
+nothing. Email/password changes are outside v1.
 
 ## Fields and crop catalog
 
@@ -151,6 +159,9 @@ them. Archived fields remain readable but reject nested writes with
 ```json
 {"items":[{"id":"2","code":"maize:demo-v1","name_ru":"Кукуруза","name_kk":"Жүгері","kc_initial":0.3,"kc_mid":1.2,"kc_end":0.35,"initial_days":20,"development_days":30,"mid_days":40,"late_days":30,"root_depth_m":1,"depletion_fraction":0.5,"source":"synthetic contract fixture","version":"demo-v1","created_at":"2026-04-01T07:00:00Z"}],"next_cursor":null}
 ```
+
+The example is synthetic. The seeded catalog (`fao56-kz-v1`, 7 crops from FAO-56) and its
+selection rules are in [18-crop-catalog.md](18-crop-catalog.md).
 
 Crop IDs select immutable parameter versions. Kc interpolates across development
 and late stages; this is not a catalog of four unrelated constants.

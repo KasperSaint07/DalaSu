@@ -1,6 +1,6 @@
 """Auth domain models."""
 from datetime import datetime
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, Identity, Text, UniqueConstraint, text
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, Identity, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 from backend.database.base import Base
 
@@ -21,3 +21,4 @@ class User(Base):
     display_name: Mapped[str] = mapped_column(Text)
     language_code: Mapped[str] = mapped_column(Text, server_default=text("'ru'"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text('now()'))
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text('true'))

@@ -2,15 +2,28 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
-from backend.exceptions.domain import DatabaseUnavailable
+from backend.exceptions.domain import (
+    DatabaseUnavailable,
+    EmailAlreadyExists,
+    InvalidCredentials,
+    NotAuthenticated,
+    ResourceNotFound,
+)
 from backend.exceptions.responses import error_response
 from backend.responses.error_response import ErrorDetail
 
+BEARER_CHALLENGE = {"WWW-Authenticate": "Bearer"}
+
+# One 404 body for unknown URLs, missing resources and other users' resources.
+NOT_FOUND_CODE = "RESOURCE_NOT_FOUND"
+NOT_FOUND_MESSAGE = "Resource not found"
+
 
 async def http_error(request: Request, exc: HTTPException):
-    code = "RESOURCE_NOT_FOUND" if exc.status_code == 404 else "HTTP_ERROR"
-    message = "Resource not found" if exc.status_code == 404 else "Request failed"
-    return error_response(request, exc.status_code, code, message, headers=exc.headers)
+    if exc.status_code == 404:
+        return error_response(request, 404, NOT_FOUND_CODE, NOT_FOUND_MESSAGE, headers=exc.headers)
+    return error_response(request, exc.status_code, "HTTP_ERROR", "Request failed",
+                          headers=exc.headers)
 
 
 async def validation_error(request: Request, exc: RequestValidationError):
@@ -26,7 +39,29 @@ async def database_error(request: Request, exc: DatabaseUnavailable):
     return error_response(request, 503, "SERVICE_UNAVAILABLE", "Database unavailable")
 
 
+async def resource_not_found_error(request: Request, exc: ResourceNotFound):
+    return error_response(request, 404, NOT_FOUND_CODE, NOT_FOUND_MESSAGE)
+
+
+async def email_exists_error(request: Request, exc: EmailAlreadyExists):
+    return error_response(request, 409, "EMAIL_EXISTS", "Email already registered")
+
+
+async def invalid_credentials_error(request: Request, exc: InvalidCredentials):
+    return error_response(request, 401, "INVALID_CREDENTIALS", "Invalid email or password",
+                          headers=BEARER_CHALLENGE)
+
+
+async def not_authenticated_error(request: Request, exc: NotAuthenticated):
+    return error_response(request, 401, "UNAUTHORIZED", "Not authenticated",
+                          headers=BEARER_CHALLENGE)
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(HTTPException, http_error)
     app.add_exception_handler(RequestValidationError, validation_error)
     app.add_exception_handler(DatabaseUnavailable, database_error)
+    app.add_exception_handler(EmailAlreadyExists, email_exists_error)
+    app.add_exception_handler(InvalidCredentials, invalid_credentials_error)
+    app.add_exception_handler(NotAuthenticated, not_authenticated_error)
+    app.add_exception_handler(ResourceNotFound, resource_not_found_error)

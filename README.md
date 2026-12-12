@@ -57,6 +57,7 @@ Pre-defense 1 documents are in `docs/`. Diagram sources are in `diagrams/`. Deci
 | 9 | [Verification and evaluation plan](docs/09-verification-and-evaluation-plan.md) |
 | 10 | [Project management and risks](docs/10-project-management-and-risks.md) |
 | 11 | [Supervisor feedback](docs/11-supervisor-feedback.md) |
+| 18 | [Crop catalog (FAO-56)](docs/18-crop-catalog.md) |
 
 
 Diagram sources (PlantUML) are in [`diagrams/`](diagrams/).
@@ -72,7 +73,10 @@ The [PostgreSQL schema design](docs/16-database-schema.md) defines users, fields
 crops, soil, plantings, weather, recommendations and irrigation logs.
 See the [ER diagram](diagrams/database.svg) and
 [initial SQL migration](db/migrations/001_initial_schema.sql).
-Alembic revision `0001` applies this schema. Docker Compose runs a one-shot
+Alembic revision `0001` applies this schema; revision `0002`
+([SQL](db/migrations/002_users_is_active.sql)) adds `users.is_active`; revision `0003`
+([SQL](db/migrations/003_seed_crops.sql)) seeds the [crop catalog](docs/18-crop-catalog.md)
+`fao56-kz-v1` (7 crops). Docker Compose runs a one-shot
 `migrate` service after PostgreSQL is healthy and starts the API only after
 migration succeeds. The backend connects through a managed connection pool.
 
@@ -91,14 +95,27 @@ src/backend/
   lifespan.py                          application startup and shutdown
   config.py                            environment settings (also used by Alembic)
   routes/
-    routes.py                          composes feature routers
+    routes.py                          composes routers: public (auth) and protected /api/v1
     health.py                          operational health endpoints
+    auth.py                            public register/login endpoints
+    crops.py                           crop catalog list (paginated)
+    users.py                           current-account read/update endpoints (protected)
   dependencies/
     service_container.py               creates reusable repositories and services
     service_dependencies.py            provides existing services through Depends
-  services/health_check_service.py      application readiness policy
-  repositories/database_health_repository.py
-                                       PostgreSQL availability/schema probe
+    auth_dependencies.py               CurrentUser, ProtectedRoute, get_current_(active_)user
+  services/
+    health_check_service.py            application readiness policy
+    auth_service.py                    registration, login and token-to-user resolution
+    password_hasher.py                 Argon2 password hashing (pwdlib)
+    token_service.py                   JWT access tokens (PyJWT, HS256)
+    user_service.py                    current-account profile updates
+    crop_service.py                    crop catalog pages
+    ownership.py                       owner-scoped lookups: require_found → 404
+  repositories/
+    database_health_repository.py      PostgreSQL availability/schema probe
+    user_repository.py                 user account queries
+    crop_repository.py                 crop catalog keyset queries
   database/connection_pool.py          database pool configuration and creation
   modules/{auth,fields,plantings,weather,recommendations,journal}/
     models.py                          domain-owned ORM models
@@ -109,8 +126,11 @@ src/backend/
   schemas/
     base.py                            shared validation types and PATCH rules
     entities.py                        compatibility exports for previous imports
+    pagination.py                      limit/cursor parameters and opaque cursors
   responses/
     health_check_response.py            Pydantic health response
+    token_response.py                   Pydantic login token response
+    page.py                             Page[T] collection envelope
     error_response.py                   Pydantic error response
   middleware/
     failed_request_logging.py           logs failed requests, tracebacks and request IDs
@@ -192,7 +212,8 @@ The existing offline ML modules and their tests remain separate from the backend
 4. Wire stateless services in `dependencies/service_container.py` and expose them
    through `service_dependencies.py`. Use request-scoped dependencies for resources
    that must belong to one request.
-5. Add a feature router, include it in `routes/routes.py`, and test validation,
+5. Add a feature router, include it on `protected_v1_router` in `routes/routes.py`
+   (see [ownership](#protected-routes-and-resource-ownership)), and test validation,
    service behavior, ownership and persistence under `tests/backend/`.
 
 Models and entity schemas are organized into six domains. Soil belongs to `fields`,
@@ -202,6 +223,111 @@ Common validation stays in `schemas/base.py`. Add domain routers, services and
 repositories only when implementing their scenarios. `main.py` remains
 the entry point, `application.py` composes the app, and `lifespan.py` coordinates
 startup/shutdown and resource cleanup.
+
+### Authentication
+
+Registration and login are public; every other business endpoint requires
+`Authorization: Bearer <access_token>` ([API contract](docs/17-api-contract.md)).
+
+| Method | Path | Result |
+|---|---|---|
+| POST | `/api/v1/auth/register` | `201` User; `409 EMAIL_EXISTS`; `422` invalid data |
+| POST | `/api/v1/auth/login` | `200 {"access_token", "token_type": "bearer", "expires_in"}`; `401 INVALID_CREDENTIALS` |
+| GET | `/api/v1/users/me` | `200` User; `401 UNAUTHORIZED` |
+| PATCH | `/api/v1/users/me` | `200` User; `401 UNAUTHORIZED`; `422` invalid/empty/unknown fields |
+
+- Register with JSON `{"email", "password", "display_name", "language_code"?}`. Email is
+  trimmed and lowercased; `display_name` is trimmed, 1–100 characters; `language_code`
+  is `ru` (default) or `kk`; passwords are 12–128 characters and are stored only as
+  Argon2 hashes (`pwdlib`). Responses never contain passwords or hashes.
+- Login takes JSON `{"email", "password"}`. Unknown email, wrong password and an
+  inactive account return the same `401`; an unknown email still runs a dummy
+  Argon2 check so response time does not reveal registered emails.
+- Access tokens are HS256 JWTs (PyJWT) with claims `sub` (user id), `iat`, `exp`.
+  There are no refresh tokens: log in again after expiry.
+- Missing, malformed, expired or forged tokens, tokens for deleted/inactive users,
+  and non-`Bearer` schemes return `401 UNAUTHORIZED` with `WWW-Authenticate: Bearer`.
+- `PATCH /api/v1/users/me` changes `display_name` and/or `language_code` (same rules
+  as registration). Omitted fields stay unchanged; an empty body, `null`, or any other
+  property (email, password, `is_active`, ...) is rejected with `422`.
+- In Swagger UI (`/docs`), call login, copy `access_token`, then paste it into
+  **Authorize** (HTTP Bearer).
+
+Routes are protected by where they are mounted; see
+[Protected routes and resource ownership](#protected-routes-and-resource-ownership).
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DALASU_JWT_SECRET_KEY` | none (required by the API) | HMAC signing key, at least 32 characters |
+| `DALASU_JWT_ALGORITHM` | `HS256` | Only `HS256` is accepted |
+| `DALASU_ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | Token lifetime, 1–1440 minutes |
+
+Generate the secret with `python -c "import secrets; print(secrets.token_urlsafe(48))"`
+and put it in `.env` (never commit it). The API refuses to start without it; Alembic
+does not need it. Changing the secret invalidates all issued tokens.
+
+### Protected routes and resource ownership
+
+**Protected by default.** `routes/routes.py` has two `/api/v1` routers. Only
+register/login are on `public_v1_router`. Every other feature router goes on
+`protected_v1_router`, whose router-level `ProtectedRoute` dependency rejects missing,
+invalid or expired tokens and inactive accounts with `401 UNAUTHORIZED` +
+`WWW-Authenticate: Bearer` before any handler, body or path validation runs. A test
+calls every `/api/v1` operation without a token and fails if a new route is reachable.
+
+```python
+# routes/routes.py
+protected_v1_router.include_router(fields_router)
+```
+
+A handler that needs the caller declares `user: CurrentUser`
+(`Annotated[AuthenticatedUser, Depends(get_current_active_user)]`); FastAPI resolves
+it once per request, so this does not repeat the token check. Use `get_current_user`
+directly only where inactive accounts must be allowed.
+
+**Owned resources return the same 404 for "missing" and "someone else's".** Filter by
+owner in SQL instead of loading a row and checking it afterwards: another user's row
+is never loaded, one query suffices, and lists and updates follow the same rule with
+no gap between a check and the write. A `None` result goes through `require_found`
+(`services/ownership.py`), which raises `ResourceNotFound` → `404 RESOURCE_NOT_FOUND`,
+the same body as an unknown URL. Never return `403` or mention ownership in errors/logs.
+
+```python
+# routes/fields.py — path IDs use ResourceId: malformed/out-of-range → 422, never queried
+@router.get("/{field_id}", response_model=FieldRead)
+def read_field(field_id: ResourceId, user: CurrentUser,
+               service: Annotated[FieldService, Depends(get_field_service)]):
+    return service.get(field_id, user.id)
+
+# services/field_service.py
+def get(self, field_id: int, owner_id: int) -> FieldRecord:
+    return require_found(self.fields.get_owned(field_id, owner_id))
+```
+
+```sql
+-- Direct ownership (fields)
+SELECT ... FROM fields WHERE id = %s AND user_id = %s;
+SELECT ... FROM fields WHERE user_id = %s ORDER BY id;           -- lists
+UPDATE fields SET name = %s WHERE id = %s AND user_id = %s RETURNING ...;
+-- Nested ownership: the child must belong to the path's parent and to the user
+SELECT p.* FROM plantings p JOIN fields f ON f.id = p.field_id
+ WHERE p.id = %s AND p.field_id = %s AND f.user_id = %s;
+-- Two levels (irrigation_logs → plantings → fields)
+SELECT l.* FROM irrigation_logs l
+  JOIN plantings p ON p.id = l.planting_id JOIN fields f ON f.id = p.field_id
+ WHERE l.id = %s AND l.planting_id = %s AND p.field_id = %s AND f.user_id = %s;
+```
+
+**Collections** return `Page[T]` (`{"items": [...], "next_cursor": ...}`) ordered by
+`id ASC`. Add `page: Annotated[PageRequest, Depends(page_params("<resource>"))]` to the
+route, query `WHERE id > %s ... ORDER BY id LIMIT limit + 1` (plus the owner filter), and
+return `encode_cursor("<resource>", last_id)` when the extra row exists (see
+`services/crop_service.py`). `limit` is 1–100 (default 20). Malformed cursors and cursors
+from another list return `422 VALIDATION_ERROR`; a list with filters must store them in
+the cursor and compare them.
+
+`tests/backend/test_protected_routes.py` (test-only owned resource over HTTP) and
+`tests/backend/test_ownership_sql.py` (these queries on the real schema) show the pattern.
 
 ### Running the backend
 
@@ -238,7 +364,8 @@ docker compose run --rm migrate alembic upgrade head
 For a database previously initialized by the SQL entrypoint, first back it up and
 verify that its schema matches `001_initial_schema.sql` exactly. Then run
 `docker compose run --rm migrate alembic stamp 0001` once to record that baseline
-without recreating tables. Never stamp an empty or mismatched database.
+without recreating tables, then run `alembic upgrade head` to apply later revisions.
+Never stamp an empty or mismatched database.
 
 For host development, use `alembic revision -m "describe change"` and implement
 `upgrade()` / `downgrade()` explicitly, or use `--autogenerate` against the model
@@ -267,8 +394,9 @@ DALASU_TEST_DATABASE_URL=postgresql://user:password@localhost:5432/dalasu_test p
 ```
 
 On PowerShell use `Copy-Item .env.example .env`. Environment variables override
-`.env`. Configure `DALASU_DATABASE_URL`, `DALASU_DATABASE_TIMEOUT_SECONDS` and
-`DALASU_CORS_ORIGINS` (JSON array, e.g. `["http://localhost:3000"]`). CORS is
+`.env`. Configure `DALASU_DATABASE_URL`, `DALASU_DATABASE_TIMEOUT_SECONDS`,
+`DALASU_CORS_ORIGINS` (JSON array, e.g. `["http://localhost:3000"]`) and the JWT
+settings described in [Authentication](#authentication). CORS is
 disabled for cross-origin browser clients unless origins are explicitly listed.
 The Compose API uses its internal `db` hostname; the example URL is for host Python.
 The backend has separate dependencies and does not load or train ML models on

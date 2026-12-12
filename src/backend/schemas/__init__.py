@@ -8,6 +8,10 @@ _DOMAINS = {'UserCreate': 'auth', 'UserUpdate': 'auth', 'UserRead': 'auth', 'Cro
 __all__ = ['EntitySchema', 'PartialUpdateSchema', 'UserCreate', 'UserUpdate', 'UserRead', 'CropCreate', 'CropRead', 'FieldCreate', 'FieldUpdate', 'FieldRead', 'SoilCreate', 'SoilRead', 'PlantingCreate', 'PlantingUpdate', 'PlantingRead', 'WeatherDailyCreate', 'WeatherDailyRead', 'RecommendationRequest', 'RecommendationCreate', 'RecommendationRecord', 'IrrigationLogCreate', 'IrrigationLogUpdate', 'IrrigationLogRead']
 
 
+_DOMAINS["LoginRequest"] = "auth"
+__all__.append("LoginRequest")
+
+
 def __getattr__(name: str):
     if name not in _DOMAINS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

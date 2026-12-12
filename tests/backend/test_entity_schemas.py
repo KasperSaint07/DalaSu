@@ -97,7 +97,8 @@ def test_user_normalization_and_password_secrecy():
     assert "password" not in user.model_dump()
     assert password not in repr(user)
     for changes in ({"password": "short"}, {"password": "a" * 129}, {"email": "invalid"},
-                    {"language_code": "en"}, {"password_hash": "not-allowed"}):
+                    {"language_code": "en"}, {"password_hash": "not-allowed"},
+                    {"display_name": "x" * 101}, {"display_name": "   "}):
         with pytest.raises(ValidationError):
             UserCreate.model_validate(dict(email="farmer@example.com", password=password,
                                            display_name="Алия") | changes)
@@ -144,6 +145,7 @@ def test_read_serialization_uses_utc_and_json_numbers():
 
 @pytest.mark.parametrize("schema,values", [
     (UserUpdate, {}), (UserUpdate, {"display_name": None}), (UserUpdate, {"email": "new@example.com"}),
+    (UserUpdate, {"display_name": "x" * 101}), (UserUpdate, {"language_code": "en"}),
     (FieldUpdate, {}), (FieldUpdate, {"archived": None}), (FieldUpdate, {"area_ha": 2}),
     (FieldUpdate, {"archived": "false"}), (PlantingUpdate, {}), (PlantingUpdate, {"ended_on": None}),
     (IrrigationLogUpdate, {}), (IrrigationLogUpdate, {"occurred_at": None}),

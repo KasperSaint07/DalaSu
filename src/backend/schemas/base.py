@@ -57,7 +57,24 @@ DatabaseId = Annotated[
 ]
 
 
+# Path parameter form of DatabaseId: malformed/out-of-range IDs fail with 422 before
+# any query, so they cannot surface as database errors. Documented as a decimal string.
+ResourceId = Annotated[
+    DatabaseId,
+    WithJsonSchema({"type": "string", "pattern": "^[1-9][0-9]{0,18}$",
+                    "description": "Positive bigint identifier as a decimal string"}),
+]
+
+
 NonEmptyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, strict=True)]
+
+
+DISPLAY_NAME_MAX_LENGTH = 100
+
+
+# Input-only limit (after trimming); read projections accept any stored nonempty name.
+DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
+                                               max_length=DISPLAY_NAME_MAX_LENGTH, strict=True)]
 
 
 LanguageCode = Literal["ru", "kk"]

@@ -1,5 +1,6 @@
 """Compatibility exports; new code imports from domain packages."""
 from backend.modules.auth.schemas import (
+    LoginRequest,
     normalize_email,
     NormalizedEmail,
     Password,
@@ -38,4 +39,4 @@ from backend.modules.journal.schemas import (
     IrrigationLogRead,
 )
 
-__all__ = ['normalize_email', 'NormalizedEmail', 'Password', 'UserCreate', 'UserUpdate', 'UserRead', 'CropCoefficient', 'CropCreate', 'CropRead', 'FieldCreate', 'FieldUpdate', 'FieldRead', 'SoilCreate', 'SoilRead', 'PlantingCreate', 'PlantingUpdate', 'PlantingRead', 'Temperature', 'WeatherDailyCreate', 'WeatherDailyRead', 'RecommendationRequest', 'RecommendationCreate', 'RecommendationRecord', 'IrrigationLogCreate', 'IrrigationLogUpdate', 'IrrigationLogRead']
+__all__ = ['normalize_email', 'NormalizedEmail', 'Password', 'UserCreate', 'LoginRequest', 'UserUpdate', 'UserRead', 'CropCoefficient', 'CropCreate', 'CropRead', 'FieldCreate', 'FieldUpdate', 'FieldRead', 'SoilCreate', 'SoilRead', 'PlantingCreate', 'PlantingUpdate', 'PlantingRead', 'Temperature', 'WeatherDailyCreate', 'WeatherDailyRead', 'RecommendationRequest', 'RecommendationCreate', 'RecommendationRecord', 'IrrigationLogCreate', 'IrrigationLogUpdate', 'IrrigationLogRead']

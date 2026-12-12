@@ -49,6 +49,7 @@ def test_migration_round_trip(monkeypatch):
                     session.commit()
                     assert user.id > 0
                     assert user.language_code == "ru"
+                    assert user.is_active is True
                     assert user.created_at is not None
                     assert session.scalar(select(User).where(User.id == user.id)) is user
                     projection = UserRead.model_validate(user).model_dump(mode="json")
@@ -59,7 +60,7 @@ def test_migration_round_trip(monkeypatch):
                 engine.dispose()
             command.upgrade(config, "head")
             assert conn.execute("SELECT count(*) FROM users").fetchone()[0] == 1
-            assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0001"
+            assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0003"
             command.downgrade(config, "base")
             assert tables() == {"alembic_version"}
             command.upgrade(config, "head")
