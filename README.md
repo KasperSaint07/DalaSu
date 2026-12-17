@@ -30,7 +30,14 @@ The method is being validated against eddy-covariance measurements (AmeriFlux US
 
 Python, FastAPI, PostgreSQL, Flutter, scikit-learn, XGBoost, Google Earth Engine, Open-Meteo, SoilGrids. PostGIS is an optional extension for future field geometry and spatial queries.
 
-FastAPI, PostgreSQL, and Flutter were confirmed on 2026-10-22. The backend foundation is implemented; business endpoints and Flutter implementation remain pending. See the [technology comparison](docs/05-technology-comparison.md) for alternatives and tradeoffs.
+### Flutter client (Android + Web)
+
+The initial client now lives in [src/frontend](src/frontend/README.md): responsive
+routing, API transport, health connectivity, blue Material 3 themes and ru/kk
+localization. Login/registration UI and agricultural workflows remain separate
+tasks. See its README for SDK version, emulator/Web commands, CORS and checks.
+
+FastAPI, PostgreSQL, and Flutter were confirmed on 2026-10-22. The backend foundation and initial Android/Web client are implemented; complete agricultural workflows remain pending. See the [technology comparison](docs/05-technology-comparison.md) for alternatives and tradeoffs.
 
 ## Links
 
