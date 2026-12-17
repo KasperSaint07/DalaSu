@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/widgets/page_content.dart';
 import '../../../l10n/app_localizations.dart';
 import 'preferences.dart';
+import '../../auth/application/auth_controller.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -16,6 +17,13 @@ class SettingsScreen extends ConsumerWidget {
     return PageContent(
       children: [
         Text(text.settings, style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 16),
+        Text(ref.watch(authControllerProvider).account?.email ?? ""),
+        OutlinedButton.icon(
+          onPressed: () => ref.read(authControllerProvider).logout(),
+          icon: const Icon(Icons.logout),
+          label: Text(text.logout),
+        ),
         const SizedBox(height: 24),
         Card(
           child: Padding(
