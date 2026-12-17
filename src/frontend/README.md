@@ -1,6 +1,6 @@
 # DalaSu — Android + Web
 
-Flutter foundation without login/registration or agricultural CRUD screens.
+Flutter client with real API login/registration (DAL-54). Agricultural CRUD screens remain out of scope.
 Russian/Kazakh UI, blue/light-blue Material 3 theme, responsive navigation,
 system/light/dark modes. Preferences currently last for the application session.
 The Figma prototype could not be inspected: this follows the supplied visual
@@ -87,8 +87,7 @@ scenarios are implemented. Feature repositories depend on the shared API client;
 widgets do not call Dio. Scientific calculations and ownership checks stay on
 the backend. Avoid empty scaffolding for future features.
 
-The client accepts token and unauthorized callbacks for future auth integration.
-No token storage, fake session, login redirect or refresh mechanism is included.
+The client integrates auth/register, auth/login and users/me with stored Bearer tokens and protected routes. No refresh mechanism is included.
 API request paths are relative to /api/v1/. Writes are never automatically
 retried. Callers own idempotency keys and must reuse them only for the exact
 same intended operation/body. IDs remain strings. PATCH maps omit unchanged
@@ -138,3 +137,42 @@ Build success alone does not establish successful device/browser execution.
   integration test passed (launch, navigation, language switch).
 - A successful request to a running real backend was not verified: localhost:8000
   was unavailable. Success/error/retry behavior is covered with test doubles.
+
+## DAL-54: authentication
+
+The existing application theme is preserved. Login/registration support Russian
+and Kazakh, form validation, loading, server errors and offline retry. Registration
+is followed by a separate login; partial success is explained without registering again automatically.
+
+Public routes: /login and /register. /session restores the session before protected
+/, /settings and /system-status routes. Startup preserves the intended route.
+Logout is available in Settings; it deletes the saved token and clears local state.
+The API has no logout/revocation/refresh endpoint. A current-token 401 ends the
+session. Network failures preserve stored credentials for retry; storage failures
+block protected navigation and offer cleanup retry. Late responses cannot restore
+a logged-out session. Passwords are never persisted.
+
+flutter_secure_storage scopes tokens by API origin. Android app backup is disabled.
+Web requires HTTPS or localhost. Browser storage is not an HttpOnly cookie and
+does not protect against scripts executing in the same origin.
+
+The device integration test now exercises the real API: unique registration,
+storage restoration, logout and repeat login. Run only against a development/test
+database: it clears the client session before/after, but retains the test account
+because there is no delete API.
+
+Manual acceptance: register; restart/refresh; open Settings; logout; try Back;
+log in again; check wrong password, duplicate email, offline retry and ru/kk UI.
+
+### DAL-54 verification (2026-12-17)
+
+- 24 unit/widget tests passed; Flutter analyzer reported no issues.
+- Android real-API integration passed on API 37: registration, persistent storage,
+  session restoration, logout and repeat login, against an isolated local database.
+- Web release build passed; login and registration rendered in headless Chrome.
+- Independent review findings (startup route preservation and storage-write failure
+  recovery) were fixed and covered by regression tests.
+- Existing application theme and backend code are unchanged.
+- Full Web end-to-end auth was not verified: the external Playwright harness
+  could not reliably drive Flutter's dynamic text inputs. Android integration
+  and transport/widget tests are the real-API and UI acceptance evidence above.

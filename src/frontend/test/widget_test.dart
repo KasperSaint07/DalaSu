@@ -1,3 +1,7 @@
+import 'package:dalasu/features/auth/application/auth_controller.dart';
+
+import 'support/auth_fakes.dart';
+
 import 'package:dalasu/app/app.dart';
 import 'package:dalasu/app/router/app_router.dart';
 import 'package:dalasu/core/network/api_failure.dart';
@@ -15,7 +19,15 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final container = ProviderContainer();
+    final container = ProviderContainer(
+      overrides: [
+        authControllerProvider.overrideWith((ref) {
+          final c = signedInController();
+          ref.onDispose(c.dispose);
+          return c;
+        }),
+      ],
+    );
     addTearDown(container.dispose);
     await tester.pumpWidget(
       UncontrolledProviderScope(container: container, child: const DalaSuApp()),
@@ -56,7 +68,15 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final container = ProviderContainer();
+    final container = ProviderContainer(
+      overrides: [
+        authControllerProvider.overrideWith((ref) {
+          final c = signedInController();
+          ref.onDispose(c.dispose);
+          return c;
+        }),
+      ],
+    );
     addTearDown(container.dispose);
     await tester.pumpWidget(
       UncontrolledProviderScope(container: container, child: const DalaSuApp()),
@@ -75,6 +95,11 @@ void main() {
     var attempts = 0;
     final container = ProviderContainer(
       overrides: [
+        authControllerProvider.overrideWith((ref) {
+          final c = signedInController();
+          ref.onDispose(c.dispose);
+          return c;
+        }),
         healthCheckProvider.overrideWith((ref) async {
           if (++attempts == 1) throw const ApiFailure(FailureKind.network);
         }),

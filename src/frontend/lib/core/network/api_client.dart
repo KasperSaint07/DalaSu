@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/settings/presentation/preferences.dart';
 import '../config/app_config.dart';
 import 'api_failure.dart';
+import 'session_token.dart';
 
 class ApiClient {
   ApiClient({
@@ -38,6 +39,7 @@ class ApiClient {
     Map<String, dynamic>? queryParameters,
     String? idempotencyKey,
     CancelToken? cancelToken,
+    bool authenticated = true,
   }) {
     // Keep tokens on the configured API origin. Relative feature paths only.
     final uri = Uri.parse(path);
@@ -58,7 +60,7 @@ class ApiClient {
       queryParameters: queryParameters,
       idempotencyKey: idempotencyKey,
       cancelToken: cancelToken,
-      authenticated: true,
+      authenticated: authenticated,
     );
   }
 
@@ -101,7 +103,10 @@ class ApiClient {
         ),
       );
     } on DioException catch (error) {
-      if (authenticated && error.response?.statusCode == 401) {
+      if (authenticated &&
+          token != null &&
+          token == _accessToken() &&
+          error.response?.statusCode == 401) {
         onUnauthorized?.call();
       }
       throw ApiFailure.fromDio(error);
@@ -112,8 +117,11 @@ class ApiClient {
 }
 
 final apiClientProvider = Provider<ApiClient>((ref) {
+  final token = ref.watch(sessionTokenProvider);
   final client = ApiClient(
     config: ref.watch(appConfigProvider),
+    accessToken: () => token.value,
+    onUnauthorized: () => token.onUnauthorized?.call(),
     languageCode: () => ref.read(preferencesProvider).locale.languageCode,
   );
   ref.onDispose(client.close);

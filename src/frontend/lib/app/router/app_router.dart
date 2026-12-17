@@ -6,10 +6,54 @@ import '../../features/home/presentation/home_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/system_status/presentation/system_status_screen.dart';
 import '../../l10n/app_localizations.dart';
+import '../../features/auth/application/auth_controller.dart';
+import '../../features/auth/presentation/auth_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
+  final auth = ref.watch(authControllerProvider);
+  String? startupPath;
+  var starting = auth.status == AuthStatus.restoring;
   final router = GoRouter(
+    refreshListenable: auth,
+    redirect: (context, state) {
+      final path = state.uri.path;
+      if (auth.status == AuthStatus.restoring ||
+          auth.status == AuthStatus.recovery) {
+        if (starting && path != "/session") {
+          startupPath ??= state.uri.toString();
+        }
+        return path == "/session" ? null : "/session";
+      }
+      if (starting) {
+        starting = false;
+        final intended = startupPath;
+        startupPath = null;
+        if (path == "/session" &&
+            intended != null &&
+            (auth.status == AuthStatus.signedIn ||
+                intended == "/register" ||
+                intended == "/login")) {
+          return intended;
+        }
+      }
+      final public = path == "/login" || path == "/register";
+      if (auth.status == AuthStatus.signedOut) return public ? null : "/login";
+      return public || path == "/session" ? "/" : null;
+    },
     routes: [
+      GoRoute(
+        path: "/login",
+        builder: (context, state) => const AuthScreen(key: ValueKey("login")),
+      ),
+      GoRoute(
+        path: "/register",
+        builder: (context, state) =>
+            const AuthScreen(key: ValueKey("register"), register: true),
+      ),
+      GoRoute(
+        path: "/session",
+        builder: (context, state) => const SessionScreen(),
+      ),
       ShellRoute(
         builder: (context, state, child) =>
             AppShell(location: state.uri.path, child: child),
