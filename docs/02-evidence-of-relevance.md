@@ -143,7 +143,7 @@ Free text, n = 8. All 8 rely on personal experience, a weather forecast on the p
 |---|---|
 | Ready to tell more about their experience | 3 |
 | Ready to discuss a possible trial on the farm | 1 |
-| Ready to view a prototype and comment | 0 |
+| Ready to view a prototype and comment | 2 |
 | Not ready yet | 4 |
 
 ## 4. Evidence from existing systems
