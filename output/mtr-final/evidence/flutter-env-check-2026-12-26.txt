@@ -1,0 +1,6 @@
+Checked UTC: 2026-12-26T16:08:20Z
+which flutter: 
+ls -la /opt/homebrew/bin/flutter: lrwxr-xr-x@ 1 amangeldi  admin  57 Dec 16 16:59 /opt/homebrew/bin/flutter -> /opt/homebrew/Caskroom/flutter/3.50.1/flutter/bin/flutter
+/opt/homebrew/share/flutter/bin/internal/update_engine_version.sh: line 71: /opt/homebrew/share/flutter/bin/cache/engine.stamp.tmp.9069: Operation not permitted
+/opt/homebrew/share/flutter/bin/internal/update_engine_version.sh: line 78: /opt/homebrew/share/flutter/bin/cache/engine.realm: Operation not permitted
+flutter --version exit code: 1

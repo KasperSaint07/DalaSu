@@ -1,0 +1,56 @@
+[
+  {
+    "week": "2026-W42",
+    "created": 16,
+    "completed": 8,
+    "open_end": 8
+  },
+  {
+    "week": "2026-W43",
+    "created": 4,
+    "completed": 11,
+    "open_end": 1
+  },
+  {
+    "week": "2026-W44",
+    "created": 8,
+    "completed": 6,
+    "open_end": 3
+  },
+  {
+    "week": "2026-W45",
+    "created": 7,
+    "completed": 5,
+    "open_end": 5
+  },
+  {
+    "week": "2026-W46",
+    "created": 0,
+    "completed": 2,
+    "open_end": 3
+  },
+  {
+    "week": "2026-W48",
+    "created": 11,
+    "completed": 3,
+    "open_end": 11
+  },
+  {
+    "week": "2026-W49",
+    "created": 7,
+    "completed": 13,
+    "open_end": 5
+  },
+  {
+    "week": "2026-W50",
+    "created": 0,
+    "completed": 2,
+    "open_end": 3
+  },
+  {
+    "week": "2026-W51",
+    "created": 0,
+    "completed": 2,
+    "open_end": 1
+  }
+]
