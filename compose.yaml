@@ -33,7 +33,7 @@ services:
       DALASU_JWT_SECRET_KEY: ${DALASU_JWT_SECRET_KEY:-}
       DALASU_ACCESS_TOKEN_EXPIRE_MINUTES: ${DALASU_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
     ports:
-      - "127.0.0.1:${DALASU_API_PORT:-8000}:8000"
+      - "${DALASU_API_BIND_HOST:-127.0.0.1}:${DALASU_API_PORT:-8000}:8000"
     depends_on:
       db:
         condition: service_healthy

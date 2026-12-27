@@ -26,6 +26,7 @@ class ApiClient {
     );
   }
 
+  bool _closed = false;
   final AppConfig _config;
   final Dio _dio;
   final String? Function() _accessToken;
@@ -103,7 +104,8 @@ class ApiClient {
         ),
       );
     } on DioException catch (error) {
-      if (authenticated &&
+      if (!_closed &&
+          authenticated &&
           token != null &&
           token == _accessToken() &&
           error.response?.statusCode == 401) {
@@ -113,7 +115,10 @@ class ApiClient {
     }
   }
 
-  void close() => _dio.close(force: true);
+  void close() {
+    _closed = true;
+    _dio.close(force: true);
+  }
 }
 
 final apiClientProvider = Provider<ApiClient>((ref) {

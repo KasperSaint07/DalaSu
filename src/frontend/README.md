@@ -1,5 +1,25 @@
 # DalaSu — Android + Web
 
+## Android connection profiles (2026-12-27)
+
+Debug builds now provide a fixed Emulator / USB / optional Wi-Fi selector on
+login, registration, session recovery and Connection screens. Build one APK:
+
+```sh
+flutter build apk --debug --dart-define=DEV_LAN_API_BASE_URL=http://192.168.10.3:8000
+```
+
+Replace the LAN address with the current Mac address. The saved profile loads
+before auth restoration; origin-scoped tokens remain separate. AuthController
+and GoRouter stay alive during switches. Storage failures offer retry, and late
+requests cannot affect the new connection. Profile/release keep fixed
+`API_BASE_URL`, without a selector. JWT TTL is 3600 seconds, with no refresh.
+
+See [device setup and acceptance](../../docs/android-physical-device.md) and
+[current verification evidence](../../docs/android-device-evidence.md).
+**Physical Android acceptance remains NOT COMPLETED**; an emulator and iPhone
+cannot establish it. Historical checks below describe earlier builds.
+
 Flutter client with real API login/registration (DAL-54). Agricultural CRUD screens remain out of scope.
 Russian/Kazakh UI, blue/light-blue Material 3 theme, responsive navigation,
 system/light/dark modes. Preferences currently last for the application session.
