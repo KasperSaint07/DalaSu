@@ -11,18 +11,33 @@ import '../../features/auth/presentation/auth_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final auth = ref.watch(authControllerProvider);
+  var connectionRevision = auth.connectionRevision;
+  var connectionRoutePending = false;
   String? startupPath;
   var starting = auth.status == AuthStatus.restoring;
   final router = GoRouter(
     refreshListenable: auth,
     redirect: (context, state) {
       final path = state.uri.path;
+      if (connectionRevision != auth.connectionRevision) {
+        connectionRevision = auth.connectionRevision;
+        // A user-initiated connection switch starts at home/login, not a stale
+        // startup deep link. Initial profile loading preserves the deep link.
+        starting = false;
+        startupPath = null;
+        connectionRoutePending = true;
+      }
       if (auth.status == AuthStatus.restoring ||
           auth.status == AuthStatus.recovery) {
         if (starting && path != "/session") {
           startupPath ??= state.uri.toString();
         }
         return path == "/session" ? null : "/session";
+      }
+      if (connectionRoutePending) {
+        connectionRoutePending = false;
+        final destination = auth.status == AuthStatus.signedIn ? '/' : '/login';
+        return path == destination ? null : destination;
       }
       if (starting) {
         starting = false;

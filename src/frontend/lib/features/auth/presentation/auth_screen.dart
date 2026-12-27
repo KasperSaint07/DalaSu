@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/widgets/auth_widgets.dart';
+import '../../../core/widgets/connection_switcher.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../settings/presentation/preferences.dart';
 import '../application/auth_controller.dart';
@@ -220,6 +221,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             widget.register ? text.haveAccount : text.noAccount,
                           ),
                         ),
+                        const ConnectionSwitcher(),
                       ],
                     ),
                   ),
@@ -244,7 +246,7 @@ class SessionScreen extends ConsumerWidget {
       builder: (context, _) => Scaffold(
         body: SafeArea(
           child: Center(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -256,16 +258,18 @@ class SessionScreen extends ConsumerWidget {
                   ] else ...[
                     Text(authErrorText(text, auth.error ?? AuthError.unknown)),
                     const SizedBox(height: 16),
-                    if (auth.error != AuthError.storage)
+                    if (auth.canRetry)
                       FilledButton(
                         onPressed: auth.restore,
                         child: Text(text.retry),
                       ),
-                    OutlinedButton(
-                      onPressed: auth.logout,
-                      child: Text(text.logout),
-                    ),
+                    if (auth.canLogout)
+                      OutlinedButton(
+                        onPressed: auth.logout,
+                        child: Text(text.logout),
+                      ),
                   ],
+                  const ConnectionSwitcher(),
                 ],
               ),
             ),

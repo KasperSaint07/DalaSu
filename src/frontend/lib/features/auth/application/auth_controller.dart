@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_failure.dart';
+import '../../../core/config/app_config.dart';
+import '../../../core/config/profile_store.dart';
 import '../../../core/network/session_token.dart';
 import '../data/auth_repository.dart';
 import '../data/token_store.dart';
@@ -20,15 +22,132 @@ enum AuthError {
   registered,
 }
 
+typedef AuthConnection = ({
+  AuthRepository repository,
+  TokenStore store,
+  SessionToken token,
+});
+
 class AuthController extends ChangeNotifier {
-  AuthController(this.repository, this.store, this.token) {
-    token.onUnauthorized = () {
-      unawaited(logout());
+  AuthController(
+    this.repository,
+    this.store,
+    this.token, {
+    this.profileStore,
+    this.profiles = const [],
+    this.replaceConnection,
+  }) {
+    _bindUnauthorized();
+  }
+  AuthRepository repository;
+  TokenStore store;
+  SessionToken token;
+  final ProfileStore? profileStore;
+  final List<ConnectionProfile> profiles;
+  final AuthConnection Function(AppConfig)? replaceConnection;
+  ConnectionProfile? selectedProfile;
+  bool switching = false;
+  bool profileLoading = false;
+  bool _profileLoadFailed = false;
+  ConnectionProfile? _pendingProfile;
+  Future<void>? _initialization;
+  int connectionRevision = 0;
+
+  void _bindUnauthorized() {
+    final boundToken = token;
+    boundToken.onUnauthorized = () {
+      if (!_disposed && identical(token, boundToken) && !switching) {
+        unawaited(logout());
+      }
     };
   }
-  final AuthRepository repository;
-  final TokenStore store;
-  final SessionToken token;
+
+  void _replace(AppConfig config) {
+    final next = replaceConnection!(config);
+    repository = next.repository;
+    store = next.store;
+    token = next.token;
+    _bindUnauthorized();
+  }
+
+  Future<void> initialize() => _initialization ??= _initialize();
+
+  Future<void> _initialize() async {
+    if (profileLoading) return;
+    if (profiles.isEmpty) return restore();
+    profileLoading = true;
+    busy = true;
+    status = AuthStatus.restoring;
+    error = null;
+    _notify();
+    try {
+      final id = kDebugMode ? await profileStore?.read() : null;
+      if (_disposed) return;
+      final selected = profiles.firstWhere(
+        (p) => p.id == id,
+        orElse: () => profiles.first,
+      );
+      _profileLoadFailed = false;
+      profileLoading = false;
+      await switchProfile(selected, persist: false);
+    } catch (_) {
+      if (_disposed) return;
+      _profileLoadFailed = true;
+      busy = false;
+      status = AuthStatus.recovery;
+      error = AuthError.storage;
+    } finally {
+      profileLoading = false;
+      _notify();
+    }
+  }
+
+  Future<void> switchProfile(
+    ConnectionProfile profile, {
+    bool persist = true,
+  }) async {
+    if (_disposed || switching || profileLoading || replaceConnection == null) {
+      return;
+    }
+    if (!profiles.contains(profile) || (!kDebugMode && persist)) return;
+    // Retire credentials and callbacks BEFORE cancelling/closing the old transport.
+    final generation = ++_generation;
+    token.value = null;
+    account = null;
+    token.onUnauthorized = null;
+    switching = true;
+    busy = true;
+    error = null;
+    status = AuthStatus.restoring;
+    if (persist) connectionRevision++;
+    final previous = selectedProfile ?? profiles.first;
+    repository.client.close();
+    _notify();
+    try {
+      if (persist) await profileStore?.write(profile.id);
+      if (!_current(generation)) return;
+      _replace(profile.config);
+      selectedProfile = profile;
+      _profileLoadFailed = false;
+      _pendingProfile = null;
+    } catch (_) {
+      if (!_current(generation)) return;
+      // The previous client was retired; rebuild it even if persistence failed.
+      _replace(previous.config);
+      selectedProfile = previous;
+      _pendingProfile = profile;
+      status = AuthStatus.recovery;
+      error = AuthError.storage;
+    } finally {
+      if (_current(generation)) {
+        switching = false;
+        busy = false;
+        _notify();
+      }
+    }
+    if (_current(generation) && error == null) await restore();
+  }
+
   AuthStatus status = AuthStatus.restoring;
   Account? account;
   AuthError? error;
@@ -47,9 +166,21 @@ class AuthController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  bool get canRetry =>
+      error != AuthError.storage ||
+      _profileLoadFailed ||
+      _pendingProfile != null;
+  bool get canLogout => !switching && !profileLoading && !_profileLoadFailed;
+
   bool _current(int generation) => !_disposed && generation == _generation;
 
   Future<void> restore() async {
+    if (_disposed) return;
+    if (_profileLoadFailed) {
+      _initialization = null;
+      return initialize();
+    }
+    if (_pendingProfile != null) return switchProfile(_pendingProfile!);
     if (busy) return;
     final generation = ++_generation;
     busy = true;
@@ -57,6 +188,8 @@ class AuthController extends ChangeNotifier {
     error = null;
     _notify();
     try {
+      await _storageQueue;
+      if (!_current(generation)) return;
       final saved = await store.read();
       if (!_current(generation)) return;
       if (saved == null || saved.isEmpty) {
@@ -71,8 +204,13 @@ class AuthController extends ChangeNotifier {
     } catch (e) {
       if (!_current(generation)) return;
       token.value = null;
-      status = AuthStatus.recovery;
-      error = e is ApiFailure ? _error(e) : AuthError.storage;
+      final cancelled = e is ApiFailure && e.kind == FailureKind.cancelled;
+      status = cancelled ? AuthStatus.signedOut : AuthStatus.recovery;
+      error = cancelled
+          ? null
+          : e is ApiFailure
+          ? _error(e)
+          : AuthError.storage;
     } finally {
       if (_current(generation)) {
         busy = false;
@@ -91,6 +229,7 @@ class AuthController extends ChangeNotifier {
     final generation = ++_generation;
     busy = true;
     error = null;
+    final operationStore = store;
     bool registered = false;
     _notify();
     try {
@@ -105,7 +244,9 @@ class AuthController extends ChangeNotifier {
       final user = await repository.me();
       if (!_current(generation)) return;
       try {
-        await _persist(() => store.write(accessToken));
+        await _persist(() async {
+          if (_current(generation)) await operationStore.write(accessToken);
+        });
       } catch (_) {
         throw const _StorageFailure();
       }
@@ -133,6 +274,8 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    if (switching || profileLoading || _profileLoadFailed) return;
+    _pendingProfile = null;
     final generation = ++_generation;
     token.value = null;
     account = null;
@@ -174,6 +317,8 @@ class AuthController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _generation++;
+    token.value = null;
+    account = null;
     token.onUnauthorized = null;
     super.dispose();
   }
@@ -183,13 +328,27 @@ class _StorageFailure implements Exception {
   const _StorageFailure();
 }
 
+// This provider intentionally READS dependencies: the controller and router stay
+// alive across config changes. Only switchProfile replaces the connection bundle.
 final authControllerProvider = Provider<AuthController>((ref) {
   final controller = AuthController(
-    ref.watch(authRepositoryProvider),
-    ref.watch(tokenStoreProvider),
-    ref.watch(sessionTokenProvider),
+    ref.read(authRepositoryProvider),
+    ref.read(tokenStoreProvider),
+    ref.read(sessionTokenProvider),
+    profileStore: ref.read(profileStoreProvider),
+    profiles: connectionProfiles(),
+    replaceConnection: (config) {
+      ref.read(activeConfigProvider.notifier).select(config);
+      return (
+        repository: ref.read(authRepositoryProvider),
+        store: ref.read(tokenStoreProvider),
+        token: ref.read(sessionTokenProvider),
+      );
+    },
   );
   ref.onDispose(controller.dispose);
-  unawaited(controller.restore());
+  // In profile/release there is no async storage read to yield during bootstrap.
+  // Defer config publication until this provider has finished construction.
+  unawaited(Future<void>.microtask(controller.initialize));
   return controller;
 });

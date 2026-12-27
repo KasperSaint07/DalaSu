@@ -1,7 +1,10 @@
 import 'package:dalasu/app/app.dart';
 import 'package:dalasu/features/auth/data/token_store.dart';
 import 'package:dalasu/core/config/app_config.dart';
+import 'package:dalasu/core/config/profile_store.dart';
+import 'package:dalasu/features/auth/application/auth_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,12 +16,39 @@ void main() {
   ) async {
     final email = 'dal54-${DateTime.now().microsecondsSinceEpoch}@example.com';
     const password = 'DAL54-test-password-123';
+    // Run against an isolated test DB. Do not inherit a manual acceptance profile.
+    const initialProfile = String.fromEnvironment(
+      'TEST_CONNECTION_PROFILE',
+      defaultValue: 'emulator',
+    );
+    final availableProfiles = connectionProfiles();
+    final matchedProfiles = availableProfiles.where(
+      (p) => p.id == initialProfile,
+    );
+    if (matchedProfiles.isEmpty) {
+      throw ArgumentError(
+        'TEST_CONNECTION_PROFILE="$initialProfile" is unavailable. '
+        'Pass DEV_LAN_API_BASE_URL when using "wifi".',
+      );
+    }
+    final profile = matchedProfiles.single;
+    final profileStore = SecureProfileStore();
+    final previousProfile = await profileStore.read();
+    await profileStore.write(initialProfile);
     var container = ProviderContainer();
+    // Resolve the saved profile before reading config, without restoring a token.
+    container.read(activeConfigProvider.notifier).select(profile.config);
     final origin = container.read(appConfigProvider).origin.toString();
     final store = SecureTokenStore(origin);
     await store.delete();
+    await container.read(authControllerProvider).initialize();
     addTearDown(() async {
       await store.delete();
+      if (previousProfile == null) {
+        await const FlutterSecureStorage().delete(key: SecureProfileStore.key);
+      } else {
+        await profileStore.write(previousProfile);
+      }
       container.dispose();
     });
     Future<void> settleUntil(Finder finder) async {

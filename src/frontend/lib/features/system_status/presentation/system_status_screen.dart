@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/network/api_failure.dart';
 import '../../../core/widgets/page_content.dart';
+import '../../../core/widgets/connection_switcher.dart';
 import '../../../l10n/app_localizations.dart';
 import '../data/health_repository.dart';
 
@@ -21,6 +22,8 @@ class SystemStatusScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         Text(text.connectionDescription),
+        const SizedBox(height: 16),
+        const ConnectionSwitcher(),
         const SizedBox(height: 24),
         Card(
           child: Padding(

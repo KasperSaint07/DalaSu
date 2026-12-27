@@ -30,6 +30,7 @@ class FakeAuthRepository extends AuthRepository {
   int registrations = 0;
   int logins = 0;
   Future<Account> Function()? onMe;
+  Future<String> Function()? onLogin;
   @override
   Future<void> register(
     String name,
@@ -43,6 +44,7 @@ class FakeAuthRepository extends AuthRepository {
   @override
   Future<String> login(String email, String password) async {
     logins++;
+    if (onLogin != null) return onLogin!();
     if (failure != null) throw failure!;
     return 'test-token';
   }
