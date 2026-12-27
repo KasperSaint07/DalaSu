@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_client.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/config/profile_store.dart';
@@ -141,11 +142,15 @@ class AuthController extends ChangeNotifier {
     } finally {
       if (_current(generation)) {
         switching = false;
-        busy = false;
+        // Keep busy=true when handing straight off to restore() so listeners
+        // never observe (status: restoring, busy: false, error: null).
+        if (error != null) busy = false;
         _notify();
       }
     }
-    if (_current(generation) && error == null) await restore();
+    if (_current(generation) && error == null) {
+      await restore(fromSwitch: true);
+    }
   }
 
   AuthStatus status = AuthStatus.restoring;
@@ -174,14 +179,14 @@ class AuthController extends ChangeNotifier {
 
   bool _current(int generation) => !_disposed && generation == _generation;
 
-  Future<void> restore() async {
+  Future<void> restore({bool fromSwitch = false}) async {
     if (_disposed) return;
+    if (_pendingProfile != null) return switchProfile(_pendingProfile!);
     if (_profileLoadFailed) {
       _initialization = null;
       return initialize();
     }
-    if (_pendingProfile != null) return switchProfile(_pendingProfile!);
-    if (busy) return;
+    if (busy && !fromSwitch) return;
     final generation = ++_generation;
     busy = true;
     status = AuthStatus.restoring;
@@ -339,6 +344,11 @@ final authControllerProvider = Provider<AuthController>((ref) {
     profiles: connectionProfiles(),
     replaceConnection: (config) {
       ref.read(activeConfigProvider.notifier).select(config);
+      // Explicitly rebuild transport dependencies even if AppConfig gains value equality.
+      ref.invalidate(sessionTokenProvider);
+      ref.invalidate(tokenStoreProvider);
+      ref.invalidate(apiClientProvider);
+      ref.invalidate(authRepositoryProvider);
       return (
         repository: ref.read(authRepositoryProvider),
         store: ref.read(tokenStoreProvider),

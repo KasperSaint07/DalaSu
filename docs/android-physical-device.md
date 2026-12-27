@@ -144,6 +144,9 @@ DALASU_DB_PORT=55432 DALASU_API_BIND_HOST=0.0.0.0 \
 cd src/frontend
 flutter test integration_test/app_test.dart -d <serial> --dart-define=TEST_CONNECTION_PROFILE=emulator
 flutter test integration_test/app_test.dart -d <serial> --dart-define=TEST_CONNECTION_PROFILE=usb
+flutter test integration_test/app_test.dart -d <serial> \
+  --dart-define=DEV_LAN_API_BASE_URL=http://192.168.10.3:8000 \
+  --dart-define=TEST_CONNECTION_PROFILE=wifi
 ```
 
 Тест загружает выбранный детерминированный профиль до чтения конфигурации,

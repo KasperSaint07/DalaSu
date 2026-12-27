@@ -221,6 +221,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             widget.register ? text.haveAccount : text.noAccount,
                           ),
                         ),
+                        const SizedBox(height: 16),
                         const ConnectionSwitcher(),
                       ],
                     ),
@@ -251,7 +252,7 @@ class SessionScreen extends ConsumerWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (auth.busy) ...[
+                  if (auth.busy || auth.status == AuthStatus.restoring) ...[
                     const CircularProgressIndicator(),
                     const SizedBox(height: 16),
                     Text(text.checkingSession),
@@ -269,6 +270,7 @@ class SessionScreen extends ConsumerWidget {
                         child: Text(text.logout),
                       ),
                   ],
+                  const SizedBox(height: 16),
                   const ConnectionSwitcher(),
                 ],
               ),

@@ -34,16 +34,10 @@ void main() {
     final profile = matchedProfiles.single;
     final profileStore = SecureProfileStore();
     final previousProfile = await profileStore.read();
-    await profileStore.write(initialProfile);
     var container = ProviderContainer();
-    // Resolve the saved profile before reading config, without restoring a token.
-    container.read(activeConfigProvider.notifier).select(profile.config);
-    final origin = container.read(appConfigProvider).origin.toString();
-    final store = SecureTokenStore(origin);
-    await store.delete();
-    await container.read(authControllerProvider).initialize();
+    SecureTokenStore? store;
     addTearDown(() async {
-      await store.delete();
+      await store?.delete();
       if (previousProfile == null) {
         await const FlutterSecureStorage().delete(key: SecureProfileStore.key);
       } else {
@@ -51,6 +45,13 @@ void main() {
       }
       container.dispose();
     });
+    await profileStore.write(initialProfile);
+    // Resolve the saved profile before reading config, without restoring a token.
+    container.read(activeConfigProvider.notifier).select(profile.config);
+    final origin = container.read(appConfigProvider).origin.toString();
+    store = SecureTokenStore(origin);
+    await store.delete();
+    await container.read(authControllerProvider).initialize();
     Future<void> settleUntil(Finder finder) async {
       for (var i = 0; i < 150; i++) {
         await tester.pump(const Duration(milliseconds: 200));

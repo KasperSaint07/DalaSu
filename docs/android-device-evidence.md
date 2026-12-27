@@ -14,12 +14,12 @@
 
 | Параметр | Значение |
 |---|---|
-| Базовый commit | `5c7191f5ee3c3c1cfc5cadd84750076cd9672fdc` (с незакоммиченными изменениями задачи) |
+| Ветка | `DAL-59/android-connection-profiles` (поверх `a21fc26`, с доработками по независимому ревью) |
 | Версия приложения | `1.0.0+1` (`src/frontend/pubspec.yaml`) |
 | Тип сборки | debug APK |
 | Параметр сборки | `--dart-define=DEV_LAN_API_BASE_URL=http://192.168.10.3:8000` |
 | Путь | `src/frontend/build/app/outputs/flutter-apk/app-debug.apk` |
-| SHA-256 | `588c0fae5faa68a4fff31a8bf35429a090e0ab82e07557888084f4fcd4e98ede` |
+| SHA-256 | `f610a02efa059005e5f2b76898e5c1c1b9b6b97b82fb9a47c006c2cfa755fed4` |
 
 > При смене LAN-адреса Mac или после нового коммита пересоберите APK и обновите
 > SHA-256 в этой таблице. Не добавляйте в этот файл пароли, access token или
@@ -29,21 +29,22 @@
 
 | Проверка | Команда | Результат |
 |---|---|---|
-| Статический анализ Flutter | `flutter analyze` | `No issues found! (ran in 1.4s)` |
-| Unit / widget тесты Flutter | `flutter test` | `All tests passed!` (35 тестов) |
-| Сборка debug APK | `flutter build apk --debug --dart-define=DEV_LAN_API_BASE_URL=http://192.168.10.3:8000` | Успешно (`7,1s`) |
+| Статический анализ Flutter | `flutter analyze` | `No issues found!` |
+| Unit / widget тесты Flutter | `flutter test` | `All tests passed!` (38 тестов) |
+| Сборка debug APK | `flutter build apk --debug --dart-define=DEV_LAN_API_BASE_URL=http://192.168.10.3:8000` | Успешно (`7,2s`) |
 
 Ключевые сценарии, покрытые `test/connection_profiles_test.dart`:
 - профиль загружается до первого `restore()` и сохраняется между экземплярами контроллера;
 - токены разных origin изолированы, ключ профиля `dalasu.connection_profile` хранится отдельно;
 - переключение прерывает ожидающий login, блокирует параллельные переключения и игнорирует поздние ответы;
 - запоздалый `401` от реального `Dio` на старом origin не удаляет токен нового origin (даже при одинаковом тексте токена);
-- `FailureKind.cancelled` не переводит экран в `AuthStatus.recovery`;
-- ошибки чтения/записи профиля допускают retry, а `logout()` при ошибке загрузки профиля не удаляет токен origin по умолчанию;
+- `FailureKind.cancelled` на текущем `_generation` в `restore()` переводит экран в `AuthStatus.signedOut` без ошибки recovery;
+- переключение `switchProfile()` не публикует промежуточное состояние `(status: restoring, busy: false, error: null)`;
+- ошибки чтения/записи профиля допускают retry (с приоритетом `_pendingProfile` над `_profileLoadFailed`), а `logout()` при ошибке загрузки профиля не удаляет токен origin по умолчанию;
 - `logout()` после ошибки записи профиля очищает отложенное переключение;
 - ошибка записи токена в `submit()` скрывает retry и оставляет доступным logout;
 - повторный выбор уже активного профиля в `ConnectionSwitcher` не запускает лишний цикл переключения;
-- profile/release конфигурация игнорирует `DEV_LAN_API_BASE_URL` и сохраняет фиксированный `API_BASE_URL`;
+- profile/release конфигурация игнорирует `DEV_LAN_API_BASE_URL` и сохраняет фиксированный `API_BASE_URL`; `debug` на Web не включает Android-профили; невалидный `DEV_LAN_API_BASE_URL` упоминает своё имя в `ArgumentError`;
 - `AuthController` и `GoRouter` остаются стабильными при переключении; переключатель доступен на login и `SessionScreen`.
 
 ## Матрица приёмки на устройствах

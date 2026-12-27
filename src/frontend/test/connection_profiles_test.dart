@@ -223,6 +223,56 @@ void main() {
     expect(h.auth.canLogout, isTrue);
   });
 
+  test('retry after profile read and write failures keeps pending choice', () async {
+    final h = Harness();
+    addTearDown(h.dispose);
+    h.storage.failRead = true;
+    await h.auth.initialize();
+    expect(h.auth.status, AuthStatus.recovery);
+    h.storage.failWrite = true;
+    await h.auth.switchProfile(profiles[1]);
+    expect(h.auth.status, AuthStatus.recovery);
+    h.storage.failRead = false;
+    h.storage.failWrite = false;
+    await h.auth.restore();
+    expect(h.auth.selectedProfile!.id, 'usb');
+    expect(h.storage.value, 'usb');
+    expect(h.auth.status, AuthStatus.signedOut);
+  });
+
+  test('switchProfile never notifies (restoring, busy: false, error: null)', () async {
+    final h = Harness();
+    addTearDown(h.dispose);
+    await h.auth.initialize();
+    var invalidStateSeen = false;
+    h.auth.addListener(() {
+      if (h.auth.status == AuthStatus.restoring &&
+          !h.auth.busy &&
+          h.auth.error == null) {
+        invalidStateSeen = true;
+      }
+    });
+    await h.auth.switchProfile(profiles[1]);
+    expect(invalidStateSeen, isFalse);
+    expect(h.auth.status, AuthStatus.signedOut);
+    expect(h.auth.busy, isFalse);
+  });
+
+  test('cancelled current restore moves to signedOut without recovery error', () async {
+    final h = Harness();
+    addTearDown(h.dispose);
+    await h.auth.initialize();
+    h.stores[0].value = 'saved';
+    h.repositories[0].onMe = () async {
+      throw const ApiFailure(FailureKind.cancelled);
+    };
+    await h.auth.restore();
+    expect(h.auth.status, AuthStatus.signedOut);
+    expect(h.auth.error, isNull);
+    expect(h.auth.token.value, isNull);
+    expect(h.auth.busy, isFalse);
+  });
+
   for (final result in ['cancel', 'success']) {
     test('late $result from old restore cannot replace new session', () async {
       final h = Harness();
@@ -320,13 +370,27 @@ void main() {
         ).single.config.origin,
         Uri.parse('http://10.0.2.2:8000'),
       );
+      final webProfiles = profilesForEnvironment(
+        debug: true,
+        web: true,
+        android: false,
+      );
+      expect(webProfiles.map((p) => p.id), ['configured']);
+      expect(webProfiles.first.config.origin, Uri.parse('http://localhost:8000'));
       expect(
-        profilesForEnvironment(
+        () => profilesForEnvironment(
           debug: true,
-          web: true,
-          android: false,
-        ).first.config.origin,
-        Uri.parse('http://localhost:8000'),
+          web: false,
+          android: true,
+          lan: 'http://192.168.1.1:8000/api/v1',
+        ),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('DEV_LAN_API_BASE_URL'),
+          ),
+        ),
       );
     },
   );
@@ -371,7 +435,10 @@ void main() {
       expect(router.routeInformationProvider.value.uri.path, '/login');
       // Re-selecting the already active profile must not trigger another switch.
       final revBefore = auth.connectionRevision;
-      await tester.tap(find.byKey(const ValueKey('connection-profile')));
+      final dropdown = find.byKey(const ValueKey('connection-profile'));
+      await tester.ensureVisible(dropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(dropdown);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Эмулятор').last);
       await tester.pumpAndSettle();

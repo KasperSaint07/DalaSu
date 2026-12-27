@@ -2,10 +2,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class AppConfig {
-  AppConfig(String baseUrl) : origin = _validate(baseUrl);
+  AppConfig(String baseUrl, {String envName = 'API_BASE_URL'})
+    : origin = _validate(baseUrl, envName);
   final Uri origin;
 
-  static Uri _validate(String value) {
+  static Uri _validate(String value, String envName) {
     final uri = Uri.tryParse(value);
     if (uri == null ||
         !const ['http', 'https'].contains(uri.scheme) ||
@@ -15,7 +16,7 @@ class AppConfig {
         uri.hasFragment ||
         (uri.path.isNotEmpty && uri.path != '/')) {
       throw ArgumentError(
-        'API_BASE_URL must be an HTTP(S) origin without a path or credentials.',
+        '$envName must be an HTTP(S) origin without a path or credentials.',
       );
     }
     return uri.replace(path: '');
@@ -61,14 +62,28 @@ List<ConnectionProfile> profilesForEnvironment({
       ),
     ];
   }
-  return [
-    if (configured.isNotEmpty || web)
+  if (web) {
+    return [
       ConnectionProfile(
         'configured',
         AppConfig(configured.isEmpty ? fallback : configured),
       ),
+      if (lan.isNotEmpty)
+        ConnectionProfile(
+          'wifi',
+          AppConfig(lan, envName: 'DEV_LAN_API_BASE_URL'),
+        ),
+    ];
+  }
+  return [
+    if (configured.isNotEmpty)
+      ConnectionProfile('configured', AppConfig(configured)),
     ConnectionProfile('emulator', AppConfig('http://10.0.2.2:8000')),
-    if (lan.isNotEmpty) ConnectionProfile('wifi', AppConfig(lan)),
+    if (lan.isNotEmpty)
+      ConnectionProfile(
+        'wifi',
+        AppConfig(lan, envName: 'DEV_LAN_API_BASE_URL'),
+      ),
     ConnectionProfile('usb', AppConfig('http://127.0.0.1:8000')),
   ];
 }
