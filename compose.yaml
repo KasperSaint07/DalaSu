@@ -16,6 +16,23 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  # Disposable database for tests/backend; data lives in memory only.
+  db-test:
+    image: postgres:17
+    profiles: ["test"]
+    environment:
+      POSTGRES_DB: dalasu_test
+      POSTGRES_USER: dalasu_test
+      POSTGRES_PASSWORD: dalasu_test
+    ports:
+      - "127.0.0.1:${DALASU_TEST_DB_PORT:-5434}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dalasu_test -d dalasu_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
   migrate:
     build: .
     command: ["alembic", "upgrade", "head"]
