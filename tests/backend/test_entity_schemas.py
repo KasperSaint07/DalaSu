@@ -169,6 +169,7 @@ def test_patch_distinguishes_omission_from_explicit_null():
 def test_planting_interval_and_actual_event_dates():
     with pytest.raises(ValidationError):
         PlantingRead(**PLANTING, id="30", field_id="10", ended_on="2026-04-14",
+                     balance_start_date="2026-04-15",
                      created_at="2026-04-01T00:00:00Z")
     future = datetime.now(timezone.utc) + timedelta(days=1)
     for schema, payload in [(IrrigationLogCreate, IRRIGATION), (IrrigationLogUpdate, {})]:

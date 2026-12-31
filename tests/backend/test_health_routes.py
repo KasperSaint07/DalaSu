@@ -14,7 +14,7 @@ def test_liveness_docs_and_not_found():
         assert response.json() == {"status": "ok"}
         assert response.headers["X-Request-ID"]
         assert "/health/ready" in client.get("/openapi.json").json()["paths"]
-        response = client.get("/api/v1/fields")
+        response = client.get("/api/v1/unknown")
         assert response.status_code == 404
         assert response.json()["error"]["request_id"] == response.headers["X-Request-ID"]
 

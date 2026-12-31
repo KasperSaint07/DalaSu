@@ -1,6 +1,6 @@
 """Plantings domain schemas."""
 from backend.schemas.base import CalendarDate, DatabaseId, Efficiency, EntitySchema, NonEmptyText, NonnegativeDepthMM, PositiveDays, PositiveDepth, UtcTimestamp, database_decimal
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from typing import Self
 
 
@@ -33,6 +33,8 @@ class PlantingCreate(EntitySchema):
     crop_id: DatabaseId
     soil_id: DatabaseId
     planted_on: CalendarDate
+    # Omitted means the planting day; explicit null is invalid.
+    balance_start_date: CalendarDate = Field(default_factory=lambda data: data.get("planted_on"))
     initial_depletion_mm: NonnegativeDepthMM
     irrigation_efficiency: Efficiency = 1
 
@@ -45,6 +47,7 @@ class PlantingUpdate(EntitySchema):
 class PlantingRead(PlantingCreate):
     id: DatabaseId
     field_id: DatabaseId
+    balance_start_date: CalendarDate
     ended_on: CalendarDate | None
     created_at: UtcTimestamp
 
