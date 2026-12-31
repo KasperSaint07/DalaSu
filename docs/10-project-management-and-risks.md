@@ -64,6 +64,8 @@ Risks come from the project plan and from the findings in [09](09-verification-a
 | R8 | Hybrid model is required by NFR-02 but not yet implemented | Mismatch between requirement and result | Align the requirement text with the implemented ML-only models |
 | R9 | XGBoost retraining differs by up to 0.003 mm/day in MAE | Small difference in reproduced metrics | Documented tolerance |
 | R10 | Only 8 survey responses, 3 of 8 from the south | Evidence of relevance is limited | Further interviews |
+| R11 | Own ET₀ may differ from Open-Meteo ET₀ by more than the 0.3 mm/day of FR-01. At one location near Almaty (43.27° N, 76.95° E), the mean absolute difference was 0.36 mm/day on 2026-09-29 – 2026-12-31 (94 days; 0.35 with the 0.5 m/s wind limit now in the rules) and 0.275 on 2026-04-01 – 2026-09-30 (183 days, 81 of them above 0.3) | FR-01 may not be met; one location is not a validation | Find the cause; repeat at several locations; agree whether the limit applies to the mean or to each day ([details](19-fao56-calculation-rules.md#10-comparison-with-the-open-meteo-value-fr-01)) |
+| R12 | The free Open-Meteo API is for non-commercial use only | A commercial release is not covered | Show the CC BY 4.0 attribution; use a paid plan for a commercial release |
 
 ## 5. Dependencies
 

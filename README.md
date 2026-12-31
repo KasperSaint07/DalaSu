@@ -64,7 +64,10 @@ Pre-defense 1 documents are in `docs/`. Diagram sources are in `diagrams/`. Deci
 | 9 | [Verification and evaluation plan](docs/09-verification-and-evaluation-plan.md) |
 | 10 | [Project management and risks](docs/10-project-management-and-risks.md) |
 | 11 | [Supervisor feedback](docs/11-supervisor-feedback.md) |
+| 16 | [Database schema](docs/16-database-schema.md) |
+| 17 | [API contract](docs/17-api-contract.md) |
 | 18 | [Crop catalog (FAO-56)](docs/18-crop-catalog.md) |
+| 19 | [FAO-56 calculation rules](docs/19-fao56-calculation-rules.md) |
 
 
 Diagram sources (PlantUML) are in [`diagrams/`](diagrams/).
