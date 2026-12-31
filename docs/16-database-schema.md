@@ -8,8 +8,10 @@ Scientific datasets and trained models remain in their existing files (ADR 0002)
 
 - [Executable initial migration](../db/migrations/001_initial_schema.sql) plus later
   numbered migrations (e.g. [002](../db/migrations/002_users_is_active.sql), which adds
-  `users.is_active`, and [003](../db/migrations/003_seed_crops.sql), which seeds the
-  [crop catalog](18-crop-catalog.md)) are the authoritative column/type/nullability/constraint definition.
+  `users.is_active`, [003](../db/migrations/003_seed_crops.sql), which seeds the
+  [crop catalog](18-crop-catalog.md), and
+  [004](../db/migrations/004_plantings_balance_start_date.sql), which adds
+  `plantings.balance_start_date`) are the authoritative column/type/nullability/constraint definition.
 - [ER diagram (SVG)](../diagrams/database.svg) and
   [editable PlantUML source](../diagrams/database.puml) show the main attributes.
   Shared `created_at` columns are omitted from the diagram for readability.
@@ -20,6 +22,7 @@ Apply once to an **empty application database**, using a migration-owner role:
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/001_initial_schema.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/002_users_is_active.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/003_seed_crops.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/004_plantings_balance_start_date.sql
 ```
 
 Each migration is transactional; 001 creates exactly eight tables, and requires no
@@ -58,7 +61,8 @@ account erasure requires a separately designed retention/anonymization process.
 - Crop coefficients use initial, midseason and end values. Four stage durations
   define initial, development, midseason and late stages; development interpolates
   initial→mid, late interpolates mid→end. No arbitrary fourth constant is needed.
-- `initial_depletion_mm` is required input, not an implicit assumption of wet soil.
+- `initial_depletion_mm` is required input, not an implicit assumption of wet soil. It is the
+  deficit at the start of `balance_start_date`, which is on or after `planted_on`.
   TAW = 1000 × (field_capacity − wilting_point) × root_depth_m. RAW = TAW × the depletion
   fraction adjusted for each day's ETc ([rules](19-fao56-calculation-rules.md#5-soil-water-taw-p-and-raw)).
   The service checks initial depletion against TAW.
@@ -148,7 +152,6 @@ changes before the related endpoints can be built.
 | Table | Planned change | Reason |
 |---|---|---|
 | `crops` | `height_m numeric(5,3) NOT NULL`, from 0.1 to 10; one-time backfill ([values](18-crop-catalog.md#planned-crop-height-not-implemented-yet)) | Kc climate adjustment |
-| `plantings` | `balance_start_date date NOT NULL`, `>= planted_on`; existing rows get `planted_on` | Seasons registered after planting |
 | `plantings` | `journal_revision integer NOT NULL DEFAULT 0` | Stale recommendations |
 | `weather_daily` | `humidity_min_pct`, `humidity_max_pct numeric(5,2)`, nullable, 0–100, min ≤ max | Vapour pressure and Kc |
 | `weather_daily` | `provider_elevation_m numeric(8,2)`, nullable | Fields without elevation |

@@ -1,8 +1,9 @@
 # DalaSu API contract v1
 
 Status: implementation contract, 2026-12-01. **Implemented:** `POST /auth/register`,
-`POST /auth/login`, `GET /users/me`, `PATCH /users/me` (DAL-49, DAL-50) and
-`GET /crops` (DAL-52). All other
+`POST /auth/login`, `GET /users/me`, `PATCH /users/me` (DAL-49, DAL-50),
+`GET /crops` (DAL-52), and creating and reading fields, soil and plantings (DAL-60).
+Both PATCH endpoints for fields and plantings and all other
 endpoints are **not implemented yet**. This document defines the first FastAPI/Flutter integration against
 the [application schema](16-database-schema.md) and [requirements](06-requirements.md).
 Examples are synthetic fixtures, not measured weather or validated recommendations.

@@ -102,7 +102,8 @@ def test_seed_downgrade_refuses_while_a_planting_uses_a_crop(migrated_pool):
                             "depth_m, source) VALUES (%s, 'loam', 0.3, 0.1, 1.2, 't') RETURNING id",
                             (field,)).fetchone()[0]
         conn.execute("INSERT INTO plantings (field_id, crop_id, soil_id, planted_on, "
-                     "initial_depletion_mm) SELECT %s, id, %s, '2026-04-20', 0 FROM crops "
+                     "balance_start_date, initial_depletion_mm) "
+                     "SELECT %s, id, %s, '2026-04-20', '2026-04-20', 0 FROM crops "
                      "WHERE code = 'cotton:fao56-kz-v1'", (field, soil))
     try:
         with pytest.raises(IntegrityError, match="foreign key"):

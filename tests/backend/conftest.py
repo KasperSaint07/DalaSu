@@ -1,4 +1,7 @@
 import os
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 
 import psycopg
@@ -8,8 +11,10 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from psycopg_pool import ConnectionPool
 
+from backend import lifespan as lifecycle
 from backend.application import create_app
 from backend.config import Settings
+from backend.dependencies.service_container import create_service_container
 from backend.dependencies.service_dependencies import get_auth_service, get_user_service
 from backend.services.auth_service import AuthService
 from backend.services.password_hasher import PasswordHasher
@@ -64,3 +69,38 @@ def migrated_pool(monkeypatch):
         command.downgrade(config, "base")
         with psycopg.connect(url, autocommit=True) as conn:
             conn.execute("DROP TABLE IF EXISTS alembic_version")
+
+
+class FixedClock:
+    """An injectable clock; tests move ``now`` instead of depending on the real date."""
+
+    def __init__(self):
+        self.now = datetime(2026, 6, 1, 7, 0, tzinfo=timezone.utc)
+
+    def __call__(self):
+        return self.now
+
+
+@pytest.fixture
+def clock():
+    return FixedClock()
+
+
+@pytest.fixture
+def start_api(migrated_pool, clock, monkeypatch):
+    """Start full apps on the migrated test database, each with its own connection pool."""
+    monkeypatch.setattr(lifecycle, "create_service_container",
+                        partial(create_service_container, clock=clock))
+
+    @contextmanager
+    def start():
+        settings = Settings(_env_file=None, database_url=migrated_pool.conninfo)
+        with TestClient(create_app(settings)) as test_client:
+            yield test_client
+    return start
+
+
+@pytest.fixture
+def api(start_api):
+    with start_api() as test_client:
+        yield test_client

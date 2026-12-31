@@ -66,7 +66,15 @@ ResourceId = Annotated[
 ]
 
 
-NonEmptyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, strict=True)]
+def reject_nul(value: str) -> str:
+    """PostgreSQL text cannot store NUL; reject it as invalid input, not a database failure."""
+    if "\x00" in value:
+        raise ValueError("Text must not contain NUL characters")
+    return value
+
+
+NonEmptyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, strict=True),
+                         AfterValidator(reject_nul)]
 
 
 DISPLAY_NAME_MAX_LENGTH = 100
@@ -144,7 +152,7 @@ UtcTimestamp = Annotated[
 def validate_timezone(value: str) -> str:
     try:
         ZoneInfo(value)
-    except (ZoneInfoNotFoundError, ValueError) as exc:
+    except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
         raise ValueError("Unknown IANA time zone") from exc
     return value
 

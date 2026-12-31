@@ -86,13 +86,16 @@ See the [ER diagram](diagrams/database.svg) and
 Alembic revision `0001` applies this schema; revision `0002`
 ([SQL](db/migrations/002_users_is_active.sql)) adds `users.is_active`; revision `0003`
 ([SQL](db/migrations/003_seed_crops.sql)) seeds the [crop catalog](docs/18-crop-catalog.md)
-`fao56-kz-v1` (7 crops). Docker Compose runs a one-shot
+`fao56-kz-v1` (7 crops); revision `0004`
+([SQL](db/migrations/004_plantings_balance_start_date.sql)) adds `plantings.balance_start_date`. Docker Compose runs a one-shot
 `migrate` service after PostgreSQL is healthy and starts the API only after
 migration succeeds. The backend connects through a managed connection pool.
 
 The [API contract v1](docs/17-api-contract.md) defines the planned endpoints,
 request/response examples, authentication, validation, and retry behavior for
-the FastAPI backend and Flutter client. Business endpoint implementation remains pending.
+the FastAPI backend and Flutter client. Accounts, the crop catalog, and creating and reading fields, soil and
+plantings are implemented; changing fields and seasons, weather, recommendations and the
+irrigation journal remain pending.
 
 ## Backend development
 
@@ -109,6 +112,8 @@ src/backend/
     health.py                          operational health endpoints
     auth.py                            public register/login endpoints
     crops.py                           crop catalog list (paginated)
+    fields.py                          fields and soil versions (create, read, list)
+    plantings.py                       planting seasons (create, read, list)
     users.py                           current-account read/update endpoints (protected)
   dependencies/
     service_container.py               creates reusable repositories and services
@@ -121,11 +126,17 @@ src/backend/
     token_service.py                   JWT access tokens (PyJWT, HS256)
     user_service.py                    current-account profile updates
     crop_service.py                    crop catalog pages
+    field_service.py                   fields and soil versions
+    planting_service.py                planting seasons and their rules
+    clock.py                           injectable time, field-local dates
     ownership.py                       owner-scoped lookups: require_found → 404
   repositories/
     database_health_repository.py      PostgreSQL availability/schema probe
     user_repository.py                 user account queries
     crop_repository.py                 crop catalog keyset queries
+    field_repository.py                fields, soil and the field row lock
+    planting_repository.py             planting seasons
+    connection.py                      one transaction per operation
   database/connection_pool.py          database pool configuration and creation
   modules/{auth,fields,plantings,weather,recommendations,journal}/
     models.py                          domain-owned ORM models
@@ -245,6 +256,11 @@ Registration and login are public; every other business endpoint requires
 | POST | `/api/v1/auth/login` | `200 {"access_token", "token_type": "bearer", "expires_in"}`; `401 INVALID_CREDENTIALS` |
 | GET | `/api/v1/users/me` | `200` User; `401 UNAUTHORIZED` |
 | PATCH | `/api/v1/users/me` | `200` User; `401 UNAUTHORIZED`; `422` invalid/empty/unknown fields |
+| GET, POST | `/api/v1/fields` | `200` Field list; `201` Field |
+| GET | `/api/v1/fields/{field_id}` | `200` Field; `404` |
+| GET, POST | `/api/v1/fields/{field_id}/soil` | `200` Soil list; `201` Soil; `404`; `409 FIELD_ARCHIVED` |
+| GET, POST | `/api/v1/fields/{field_id}/plantings` | `200` Planting list; `201` Planting; `404`; `409 FIELD_ARCHIVED`, `PLANTING_OVERLAP` |
+| GET | `/api/v1/fields/{field_id}/plantings/{planting_id}` | `200` Planting; `404` |
 
 - Register with JSON `{"email", "password", "display_name", "language_code"?}`. Email is
   trimmed and lowercased; `display_name` is trimmed, 1–100 characters; `language_code`

@@ -45,6 +45,7 @@ class Planting(Base):
         ForeignKeyConstraint(['crop_id'], ['crops.id'], ondelete="RESTRICT"),
         ForeignKeyConstraint(['soil_id', 'field_id'], ['soil.id', 'soil.field_id'], ondelete="RESTRICT"),
         CheckConstraint('ended_on >= planted_on'),
+        CheckConstraint('balance_start_date >= planted_on'),
         CheckConstraint('initial_depletion_mm >= 0'),
         CheckConstraint('irrigation_efficiency > 0 AND irrigation_efficiency <= 1'),
         UniqueConstraint('id', 'field_id'),
@@ -63,3 +64,4 @@ class Planting(Base):
     initial_depletion_mm: Mapped[Decimal] = mapped_column(Numeric(9, 3))
     irrigation_efficiency: Mapped[Decimal] = mapped_column(Numeric(4, 3), server_default=text('1'))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text('now()'))
+    balance_start_date: Mapped[date] = mapped_column(Date)

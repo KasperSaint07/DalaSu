@@ -58,7 +58,8 @@ def seeded(migrated_pool):
                                    "wilting_point, depth_m, source) VALUES "
                                    "(%s, 'loam', 0.3, 0.1, 1.0, 'test') RETURNING id", (field_id,))
             return insert(conn, "INSERT INTO plantings (field_id, crop_id, soil_id, planted_on, "
-                                "initial_depletion_mm) VALUES (%s, %s, %s, '2026-05-01', 0) "
+                                "balance_start_date, initial_depletion_mm) "
+                                "VALUES (%s, %s, %s, '2026-05-01', '2026-05-01', 0) "
                                 "RETURNING id", (field_id, crop_id, soil_id))
 
         alice, bob = user("alice@example.com"), user("bob@example.com")
