@@ -396,12 +396,31 @@ python -m uvicorn backend.main:app --reload
 python -m pytest tests/backend/ -q
 ```
 
-Migration integration test (the URL must point to an empty, disposable database;
-the test exercises a destructive downgrade):
+Migration integration test and other database tests. **They are destructive** (they
+include a downgrade): the URL must point to an empty, disposable database, never to the
+development one. The Compose service `db-test` provides it on port 5434 and keeps its
+data in memory.
+
+PowerShell:
+
+```powershell
+docker compose --profile test up -d --wait db-test
+$env:DALASU_TEST_DATABASE_URL = "postgresql://dalasu_test:dalasu_test@127.0.0.1:5434/dalasu_test"
+python -m pytest tests/backend -q -rs
+Remove-Item Env:DALASU_TEST_DATABASE_URL
+docker compose --profile test rm -sf db-test
+```
+
+Bash:
 
 ```bash
-DALASU_TEST_DATABASE_URL=postgresql://user:password@localhost:5432/dalasu_test python -m pytest tests/backend/test_migrations.py -q
+docker compose --profile test up -d --wait db-test
+DALASU_TEST_DATABASE_URL=postgresql://dalasu_test:dalasu_test@127.0.0.1:5434/dalasu_test python -m pytest tests/backend -q -rs
+docker compose --profile test rm -sf db-test
 ```
+
+If a run is interrupted and leaves tables behind, recreate the container: run the `rm`
+command, then the `up` command again.
 
 On PowerShell use `Copy-Item .env.example .env`. Environment variables override
 `.env`. Configure `DALASU_DATABASE_URL`, `DALASU_DATABASE_TIMEOUT_SECONDS`,
