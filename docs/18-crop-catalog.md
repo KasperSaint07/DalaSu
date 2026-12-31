@@ -54,7 +54,24 @@ Table 12 Kc mid and Kc end apply to a sub-humid climate (RHmin ≈ 45%, u2 ≈ 2
 Table 22 p applies at ETc ≈ 5 mm/day. Southern Kazakhstan is drier and often windier, so
 Kc mid/Kc end are usually higher there. The catalog stores the standard values. The ETc
 calculation (FR-05) must apply the weather-dependent adjustments for each day: FAO-56
-Eq. 62 for Kc mid/Kc end (when above 0.45) and p = p(Table 22) + 0.04 (5 − ETc).
+Eq. 62 for Kc mid, Eq. 65 for Kc end (only when the table value is ≥ 0.45), and
+p = p(Table 22) + 0.04 (5 − ETc), limited to 0.1–0.8. Kc ini is not climate-adjusted. Formulas and
+examples are in the [calculation rules](19-fao56-calculation-rules.md#32-climate-adjustment-eq-62-and-eq-65).
+
+## Planned: crop height (NOT implemented yet)
+
+Eq. 62 and Eq. 65 need the crop height h, which the catalog does not store. A future migration adds
+`crops.height_m` and fills it once from the "Maximum Crop Height" column of FAO-56 Table 12:
+
+| Code | h (m) |
+|---|---|
+| `cotton:fao56-kz-v1` | 1.35 (midpoint of 1.2–1.5) |
+| `tomato:fao56-kz-v1` | 0.6 |
+| `sweet_pepper:fao56-kz-v1` | 0.7 |
+| `maize_grain:fao56-kz-v1` | 2.0 |
+| `potato:fao56-kz-v1` | 0.6 |
+| `sugar_beet:fao56-kz-v1` | 0.5 |
+| `cucumber:fao56-kz-v1` | 0.3 |
 
 ## Known limitations: crops not included
 
@@ -68,5 +85,11 @@ Eq. 62 for Kc mid/Kc end (when above 0.45) and p = p(Table 22) + 0.04 (5 − ETc
 
 Rows are immutable: never edit a seeded crop. To change parameters, add a migration
 that inserts rows with a new `version` (and codes such as `cotton:fao56-kz-v2`), keeping
-old rows for existing plantings. The `0003` downgrade deletes `fao56-kz-v1` rows and fails
+old rows for existing plantings.
+
+**One exception:** the migration that adds `height_m` also fills it for the existing `fao56-kz-v1`
+rows. This adds a missing parameter and changes no stored value, and no recommendation has been
+calculated from these rows yet. After that migration, `height_m` is immutable too.
+
+The `0003` downgrade deletes `fao56-kz-v1` rows and fails
 while any planting references them.

@@ -45,11 +45,12 @@ All metrics compare observed values first and predictions second. Positive bias 
 | Bias | mm/day | Systematic over- or underestimation |
 | r² | – | Agreement of day-to-day variation; ignores constant offset, so it is read together with bias |
 
-Metrics for the application (planned, no measurements yet):
+Metrics for the application (planned; the only measurement so far is an ET₀ comparison at one
+location, see [calculation rules](19-fao56-calculation-rules.md#10-comparison-with-the-open-meteo-value-fr-01)):
 
 | Metric | Target | Source |
 |---|---|---|
-| Recommendation response time for one field | ≤ 3 s | NFR-05 |
+| Recommendation response time for one field, with fresh stored weather | ≤ 3 s | NFR-05 |
 | Difference of own ET₀ from Open-Meteo ET₀ on the test set | ≤ 0.3 mm/day | FR-01 |
 | Fraction of days with valid data after cleaning | Reported, no threshold | NFR-03 (section 5) |
 
